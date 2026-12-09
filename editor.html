@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Редактор карты</title>
+<style>
+:root{color-scheme:light;--bg:#eef1f2;--panel:#fff;--ink:#1c2b39;--mut:#5d6b78;--acc:#2d6a66;--line:#cfd8dc;
+  box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0f1a22;--panel:#18262f;--ink:#e8eef1;--mut:#9aabb6;--acc:#5fc2b6;--line:#2c3d48}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0f1a22;--panel:#18262f;--ink:#e8eef1;--mut:#9aabb6;--acc:#5fc2b6;--line:#2c3d48}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#app{display:grid;grid-template-columns:230px minmax(0,1fr);min-height:100vh}
+aside{padding:14px;border-right:1px solid var(--line);background:var(--panel)}
+main{padding:14px;min-width:0}
+h1{font:700 20px Georgia,serif;margin:0 0 10px}
+button,select,input{font:inherit;color:inherit}
+button,.btn{display:block;width:100%;margin:6px 0;padding:8px 10px;text-align:left;background:var(--bg);border:1px solid var(--line);border-radius:8px;cursor:pointer}
+button[aria-pressed="true"]{border-color:var(--acc);box-shadow:inset 3px 0 0 var(--acc)}
+input[type=text],select{padding:6px 8px;background:var(--panel);border:1px solid var(--line);border-radius:6px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.row label{display:flex;gap:4px;align-items:center}
+.row button,.row .btn{width:auto;margin:0}
+.hint{color:var(--mut);font-size:12px}
+#stage{position:relative;width:100%;border:1px solid var(--line);border-radius:8px;overflow:hidden;cursor:crosshair;touch-action:none;background:var(--panel)}
+#stage.noimg{aspect-ratio:3/1;background:repeating-linear-gradient(45deg,var(--bg),var(--bg) 12px,var(--panel) 12px,var(--panel) 24px)}
+#im{display:block;width:100%;height:auto;user-select:none;-webkit-user-drag:none}
+#stage.noimg #im{display:none}
+#no{display:none;position:absolute;inset:0;place-items:center;text-align:center;color:var(--mut);padding:10px}
+#stage.noimg #no{display:grid}
+svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.pt{position:absolute;width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:50%;border:3px solid #fff;display:grid;place-items:center;font:700 11px system-ui;color:#fff;box-shadow:0 1px 4px rgba(0,0,0,.5);cursor:grab}
+.pt.sel{outline:3px solid var(--acc);outline-offset:2px}
+#info{margin-top:10px;padding:10px;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+.warn{color:#b3413a}
+@media (max-width:720px){#app{grid-template-columns:1fr}aside{border-right:0;border-bottom:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<div id="app">
+<aside>
+  <h1>Редактор карты</h1>
+  <div id="list"></div>
+  <label class="btn">📂 Открыть map.json<input id="open" type="file" accept=".json,application/json" hidden></label>
+  <button id="save" type="button">⬇ Скачать map.json</button>
+  <button id="reset" type="button">↺ Сбросить к исходной</button>
+  <p class="hint">Правка сохраняется в браузере. Итоговый файл кладите в папку <b>data/</b>.</p>
+</aside>
+<main>
+  <div class="row">
+    <label>Название <input type="text" id="nm" size="16"></label>
+    <label>Значок <input type="text" id="ic" size="3"></label>
+    <label>Пул событий <input type="text" id="pool" size="16" title="Через запятую, если несколько"></label>
+    <label>Роль <select id="role"><option value="start">старт дня</option><option value="stop">остановка</option><option value="finish">финиш дня</option></select></label>
+    <label>Файл картинки <input type="text" id="imgp" size="30" placeholder="images/park.webp"></label>
+    <label class="btn">🖼 Картинка с компьютера<input id="file" type="file" accept="image/*" hidden></label>
+  </div>
+  <div class="row" id="tools">
+    <b>Ставить:</b>
+    <label><input type="radio" name="tool" value="path" checked> ⚪ путь</label>
+    <label><input type="radio" name="tool" value="event"> ⭐ событие</label>
+    <label><input type="radio" name="tool" value="exit"> 🚪 выход →</label>
+    <select id="dest"></select>
+    <span class="hint">Клик по картинке добавляет клетку после выбранной. Esc — снять выбор.</span>
+  </div>
+  <div id="stage"><img id="im" alt=""><svg viewBox="0 0 1 1" preserveAspectRatio="none"><polyline id="pl" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="6 5" vector-effect="non-scaling-stroke"/></svg><div id="pts"></div><div id="no">Нет картинки по пути <span id="path"></span><br>Положите файл туда или выберите его кнопкой выше</div></div>
+  <div id="info"></div>
+</main>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const DEFAULT={"config": {"days": 8, "startAge": 3, "locationsPerDay": [3, 5], "openness": {"ageFrom": 3, "ageTo": 13, "min": 0.15, "max": 1}, "start": {"health": 7, "cash": 20, "luck": 5}, "_help": "openness: шанс, что выход ведёт в любое место (а не в соседнее из near). Растёт с возрастом от min до max."}, "locations": [{"id": "yard-start", "name": "Двор — старт", "icon": "🏘️", "pool": ["home", "yard"], "role": "start", "folder": "img/locations/yard-start", "near": ["park", "school"], "cells": [{"x": 0.06, "y": 0.78, "t": "path"}, {"x": 0.14, "y": 0.8113, "t": "event"}, {"x": 0.22, "y": 0.819, "t": "path"}, {"x": 0.3, "y": 0.7971, "t": "exit", "to": "random"}, {"x": 0.38, "y": 0.7623, "t": "event"}, {"x": 0.46, "y": 0.7409, "t": "path"}, {"x": 0.54, "y": 0.7491, "t": "event"}, {"x": 0.62, "y": 0.7807, "t": "exit", "to": "random"}, {"x": 0.7, "y": 0.8117, "t": "path"}, {"x": 0.78, "y": 0.8188, "t": "event"}, {"x": 0.86, "y": 0.7965, "t": "path"}, {"x": 0.94, "y": 0.7617, "t": "exit", "to": "random"}]}, {"id": "park", "name": "Парк", "icon": "🌳", "pool": "park", "role": "stop", "folder": "img/locations/park", "near": ["school", "wasteland", "mall"], "cells": [{"x": 0.06, "y": 0.78, "t": "path"}, {"x": 0.14, "y": 0.8113, "t": "event"}, {"x": 0.22, "y": 0.819, "t": "path"}, {"x": 0.3, "y": 0.7971, "t": "exit", "to": "random"}, {"x": 0.38, "y": 0.7623, "t": "event"}, {"x": 0.46, "y": 0.7409, "t": "path"}, {"x": 0.54, "y": 0.7491, "t": "event"}, {"x": 0.62, "y": 0.7807, "t": "exit", "to": "random"}, {"x": 0.7, "y": 0.8117, "t": "path"}, {"x": 0.78, "y": 0.8188, "t": "event"}, {"x": 0.86, "y": 0.7965, "t": "path"}, {"x": 0.94, "y": 0.7617, "t": "exit", "to": "random"}]}, {"id": "school", "name": "Школа", "icon": "🎒", "pool": "school", "role": "stop", "folder": "img/locations/school", "near": ["park", "clinic"], "cells": [{"x": 0.06, "y": 0.78, "t": "path"}, {"x": 0.14, "y": 0.8113, "t": "event"}, {"x": 0.22, "y": 0.819, "t": "path"}, {"x": 0.3, "y": 0.7971, "t": "exit", "to": "random"}, {"x": 0.38, "y": 0.7623, "t": "event"}, {"x": 0.46, "y": 0.7409, "t": "path"}, {"x": 0.54, "y": 0.7491, "t": "event"}, {"x": 0.62, "y": 0.7807, "t": "exit", "to": "random"}, {"x": 0.7, "y": 0.8117, "t": "path"}, {"x": 0.78, "y": 0.8188, "t": "event"}, {"x": 0.86, "y": 0.7965, "t": "path"}, {"x": 0.94, "y": 0.7617, "t": "exit", "to": "random"}]}, {"id": "clinic", "name": "Поликлиника", "icon": "🏥", "pool": "clinic", "role": "stop", "folder": "img/locations/clinic", "near": ["school", "mall"], "cells": [{"x": 0.06, "y": 0.78, "t": "path"}, {"x": 0.14, "y": 0.8113, "t": "event"}, {"x": 0.22, "y": 0.819, "t": "path"}, {"x": 0.3, "y": 0.7971, "t": "exit", "to": "random"}, {"x": 0.38, "y": 0.7623, "t": "event"}, {"x": 0.46, "y": 0.7409, "t": "path"}, {"x": 0.54, "y": 0.7491, "t": "event"}, {"x": 0.62, "y": 0.7807, "t": "exit", "to": "random"}, {"x": 0.7, "y": 0.8117, "t": "path"}, {"x": 0.78, "y": 0.8188, "t": "event"}, {"x": 0.86, "y": 0.7965, "t": "path"}, {"x": 0.94, "y": 0.7617, "t": "exit", "to": "random"}]}, {"id": "mall", "name": "Торговый центр", "icon": "🛍️", "pool": "mall", "role": "stop", "folder": "img/locations/mall", "near": ["park", "grandma"], "cells": [{"x": 0.06, "y": 0.78, "t": "path"}, {"x": 0.14, "y": 0.8113, "t": "event"}, {"x": 0.22, "y": 0.819, "t": "path"}, {"x": 0.3, "y": 0.7971, "t": "exit", "to": "random"}, {"x": 0.38, "y": 0.7623, "t": "event"}, {"x": 0.46, "y": 0.7409, "t": "path"}, {"x": 0.54, "y": 0.7491, "t": "event"}, {"x": 0.62, "y": 0.7807, "t": "exit", "to": "random"}, {"x": 0.7, "y": 0.8117, "t": "path"}, {"x": 0.78, "y": 0.8188, "t": "event"}, {"x": 0.86, "y": 0.7965, "t": "path"}, {"x": 0.94, "y": 0.7617, "t": "exit", "to": "random"}]}, {"id": "wasteland", "name": "Пустырь", "icon": "🏚️", "pool": "wasteland", "role": "stop", "folder": "img/locations/wasteland", "near": ["park", "grandma"], "cells": [{"x": 0.06, "y": 0.78, "t": "path"}, {"x": 0.14, "y": 0.8113, "t": "event"}, {"x": 0.22, "y": 0.819, "t": "path"}, {"x": 0.3, "y": 0.7971, "t": "exit", "to": "random"}, {"x": 0.38, "y": 0.7623, "t": "event"}, {"x": 0.46, "y": 0.7409, "t": "path"}, {"x": 0.54, "y": 0.7491, "t": "event"}, {"x": 0.62, "y": 0.7807, "t": "exit", "to": "random"}, {"x": 0.7, "y": 0.8117, "t": "path"}, {"x": 0.78, "y": 0.8188, "t": "event"}, {"x": 0.86, "y": 0.7965, "t": "path"}, {"x": 0.94, "y": 0.7617, "t": "exit", "to": "random"}]}, {"id": "grandma", "name": "Бабушка", "icon": "👵", "pool": "grandma", "role": "stop", "folder": "img/locations/grandma", "near": ["mall", "wasteland"], "cells": [{"x": 0.06, "y": 0.78, "t": "path"}, {"x": 0.14, "y": 0.8113, "t": "event"}, {"x": 0.22, "y": 0.819, "t": "path"}, {"x": 0.3, "y": 0.7971, "t": "exit", "to": "random"}, {"x": 0.38, "y": 0.7623, "t": "event"}, {"x": 0.46, "y": 0.7409, "t": "path"}, {"x": 0.54, "y": 0.7491, "t": "event"}, {"x": 0.62, "y": 0.7807, "t": "exit", "to": "random"}, {"x": 0.7, "y": 0.8117, "t": "path"}, {"x": 0.78, "y": 0.8188, "t": "event"}, {"x": 0.86, "y": 0.7965, "t": "path"}, {"x": 0.94, "y": 0.7617, "t": "exit", "to": "random"}]}, {"id": "yard-finish", "name": "Двор — финиш", "icon": "🌙", "pool": ["yard", "home"], "role": "finish", "folder": "img/locations/yard-finish", "near": [], "cells": [{"x": 0.06, "y": 0.78, "t": "path"}, {"x": 0.14, "y": 0.8113, "t": "event"}, {"x": 0.22, "y": 0.819, "t": "path"}, {"x": 0.3, "y": 0.7971, "t": "event"}, {"x": 0.38, "y": 0.7623, "t": "path"}, {"x": 0.46, "y": 0.7409, "t": "event"}, {"x": 0.54, "y": 0.7491, "t": "path"}, {"x": 0.62, "y": 0.7807, "t": "event"}, {"x": 0.7, "y": 0.8117, "t": "path"}, {"x": 0.78, "y": 0.8188, "t": "event"}, {"x": 0.86, "y": 0.7965, "t": "path"}, {"x": 0.94, "y": 0.7617, "t": "path"}]}]};
+let M,cur=0,sel=-1,tool='path',localURL={};
+try{M=JSON.parse(localStorage.getItem('life_map_v1'));}catch(e){}
+if(!M||!M.locations)M=JSON.parse(JSON.stringify(DEFAULT));
+const L=()=>M.locations[cur],COL={path:'#8fa3b3',event:'#e0a93a',exit:'#d0577a'},IC={path:'',event:'⭐',exit:'🚪'};
+const store=()=>{try{localStorage.setItem('life_map_v1',JSON.stringify(M));}catch(e){}};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function destHtml(v){return '<option value="random">случайно (по возрасту)</option>'+M.locations.filter(l=>l.id!==L().id).map(l=>`<option value="${l.id}"${l.id===v?' selected':''}>${esc(l.name)}</option>`).join('');}
+function render(){
+  $('list').innerHTML=M.locations.map((l,i)=>`<button type="button" data-i="${i}" aria-pressed="${i===cur}">${esc(l.icon)} ${esc(l.name)} <span class="hint">(${l.cells.length})</span></button>`).join('');
+  const l=L();$('nm').value=l.name;$('ic').value=l.icon;$('pool').value=[].concat(l.pool).join(',');$('role').value=l.role;
+  $('dest').innerHTML=destHtml('random');
+  const ip=l.image||`${l.folder}/winter-day.webp`,src=localURL[l.id]||ip;$('imgp').value=l.image||'';
+  $('path').textContent=ip;$('im').onload=()=>$('stage').classList.remove('noimg');$('im').onerror=()=>$('stage').classList.add('noimg');
+  if($('im').getAttribute('src')!==src)$('im').src=src;
+  draw();
+}
+function draw(){
+  const l=L();$('pl').setAttribute('points',l.cells.map(c=>c.x+','+c.y).join(' '));
+  $('pts').innerHTML=l.cells.map((c,i)=>`<div class="pt${i===sel?' sel':''}" data-i="${i}" style="left:${c.x*100}%;top:${c.y*100}%;background:${COL[c.t]}">${IC[c.t]||i+1}</div>`).join('');
+  const cnt=t=>l.cells.filter(c=>c.t===t).length,w=[];
+  if(!cnt('event'))w.push('нет клеток-событий');if(l.role!=='finish'&&!cnt('exit'))w.push('нет выходов в другие места');
+  let h=`Клеток: <b>${l.cells.length}</b> · ⭐ ${cnt('event')} · 🚪 ${cnt('exit')}${w.length?` · <span class="warn">${w.join(', ')}</span>`:''}`;
+  if(sel>=0&&l.cells[sel]){const c=l.cells[sel];
+    h+=`<hr><b>Клетка №${sel+1}</b> <select id="ct"><option value="path">⚪ путь</option><option value="event">⭐ событие</option><option value="exit">🚪 выход</option></select>
+      ${c.t==='exit'?`<select id="cd">${destHtml(c.to)}</select>`:''}
+      <button type="button" id="up" style="display:inline-block;width:auto">↑</button><button type="button" id="dn" style="display:inline-block;width:auto">↓</button><button type="button" id="del" style="display:inline-block;width:auto">🗑 Удалить</button>`;}
+  $('info').innerHTML=h;
+  if(sel>=0&&l.cells[sel]){const c=l.cells[sel];$('ct').value=c.t;
+    $('ct').onchange=e=>{c.t=e.target.value;if(c.t==='exit'&&!c.to)c.to='random';store();draw();};
+    if($('cd'))$('cd').onchange=e=>{c.to=e.target.value;store();};
+    $('up').onclick=()=>mv(-1);$('dn').onclick=()=>mv(1);$('del').onclick=del;}
+}
+function mv(d){const a=L().cells,j=sel+d;if(j<0||j>=a.length)return;[a[sel],a[j]]=[a[j],a[sel]];sel=j;store();draw();}
+function del(){if(sel<0)return;L().cells.splice(sel,1);sel=Math.min(sel,L().cells.length-1);store();render();}
+$('list').onclick=e=>{const b=e.target.closest('button');if(b){cur=+b.dataset.i;sel=-1;render();}};
+document.querySelectorAll('[name=tool]').forEach(r=>r.onchange=()=>tool=r.value);
+$('nm').oninput=e=>{L().name=e.target.value;store();};$('ic').oninput=e=>{L().icon=e.target.value;store();};
+$('pool').oninput=e=>{const v=e.target.value.split(',').map(s=>s.trim()).filter(Boolean);L().pool=v.length===1?v[0]:v;store();};
+$('imgp').onchange=e=>{const v=e.target.value.trim();if(v)L().image=v;else delete L().image;delete localURL[L().id];store();render();};
+$('role').onchange=e=>{L().role=e.target.value;store();draw();};
+$('file').onchange=e=>{const f=e.target.files[0];if(f){localURL[L().id]=URL.createObjectURL(f);render();}};
+let drag=-1;
+$('stage').onpointerdown=e=>{
+  const p=e.target.closest('.pt'),r=$('stage').getBoundingClientRect();
+  if(p){sel=+p.dataset.i;drag=sel;$('stage').setPointerCapture(e.pointerId);draw();return;}
+  const x=+((e.clientX-r.left)/r.width).toFixed(4),y=+((e.clientY-r.top)/r.height).toFixed(4);
+  const c={x,y,t:tool};if(tool==='exit')c.to=$('dest').value;
+  const a=L().cells,at=sel>=0?sel+1:a.length;a.splice(at,0,c);sel=at;store();draw();};
+$('stage').onpointermove=e=>{if(drag<0)return;const r=$('stage').getBoundingClientRect(),c=L().cells[drag];
+  c.x=+clamp((e.clientX-r.left)/r.width).toFixed(4);c.y=+clamp((e.clientY-r.top)/r.height).toFixed(4);
+  const el=$('pts').children[drag];el.style.left=c.x*100+'%';el.style.top=c.y*100+'%';
+  $('pl').setAttribute('points',L().cells.map(k=>k.x+','+k.y).join(' '));};
+$('stage').onpointerup=()=>{if(drag>=0){drag=-1;store();draw();}};
+const clamp=v=>Math.min(1,Math.max(0,v));
+addEventListener('keydown',e=>{if(/INPUT|SELECT/.test(e.target.tagName))return;if(e.key==='Escape'){sel=-1;draw();}if(e.key==='Delete')del();});
+$('open').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{try{const m=JSON.parse(t);if(!m.locations)throw 0;M=m;cur=0;sel=-1;store();render();}catch(err){alert('Файл не похож на map.json');}});};
+$('save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(M,null,1)],{type:'application/json'}));a.download='map.json';a.click();};
+$('reset').onclick=()=>{if(confirm('Вернуть исходную карту? Ваши правки пропадут.')){M=JSON.parse(JSON.stringify(DEFAULT));cur=0;sel=-1;store();render();}};
+render();
+</script>
+</body>
+</html>
