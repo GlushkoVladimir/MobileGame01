@@ -220,19 +220,22 @@ async function resolveCell(){
 async function doRoll(){
   $('roll').disabled=true;
   const d=1+Math.floor(rnd()*6),l=LOC();log(`🎲 Выпало ${d}`);
-  walking=true;for(let s=0;s<d&&S.pos<l.cells.length-1;s++){S.pos++;await sleep(240);}walking=false;
+  walking=true;for(let s=0;s<d&&S.pos<l.cells.length-1;s++){S.pos++;await sleep(moveMs());}walking=false;
   save();await resolveCell();
   hud();$('roll').disabled=false;
 }
 
 /* ===== ВИД: статичная картинка места, камера приближена к фишке ===== */
-const IM={};let cv,ctx,cw=1,ch=1,dpr=1,camX=0,camY=0,pX=0,pY=0,lastLoc='';
+const IM={};let cv,ctx,cw=1,ch=1,dpr=1,camX=0,camY=0,pX=0,pY=0,lastLoc='',tw=null,lastPos=-1;
+const moveMs=()=>(MAP.config&&MAP.config.moveMs)||520;
 function loadImgs(){MAP.locations.forEach(l=>{const o=IM[l.id]={ok:false,w:3000,h:1000,im:new Image()};o.im.onload=()=>{o.ok=true;o.w=o.im.naturalWidth;o.h=o.im.naturalHeight;};o.im.src=imgPath(l);});}
 function resize(){dpr=Math.min(devicePixelRatio||1,2);cw=cv.clientWidth||1;ch=cv.clientHeight||1;cv.width=cw*dpr;cv.height=ch*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);}
 function draw(time){
   const l=LOC(),o=IM[l.id],k=Math.max(cw*1.8/o.w,ch*.8/o.h),W=o.w*k,H=o.h*k,c=l.cells[S.pos];
-  if(lastLoc!==l.id)pX=c.x,pY=c.y;
-  const mvg=Math.hypot(c.x-pX,c.y-pY)>.004;pX+=(c.x-pX)*.16;pY+=(c.y-pY)*.16;
+  if(lastLoc!==l.id){pX=c.x;pY=c.y;tw=null;lastPos=S.pos;}
+  if(lastPos!==S.pos){lastPos=S.pos;tw={x0:pX,y0:pY,x1:c.x,y1:c.y,t0:time};}
+  let mvg=false;
+  if(tw){const k=Math.min(1,(time-tw.t0)/moveMs());pX=tw.x0+(tw.x1-tw.x0)*k;pY=tw.y0+(tw.y1-tw.y0)*k;mvg=k<1;if(k>=1)tw=null;}
   const tx=W>cw?clamp(cw/2-pX*W,cw-W,0):(cw-W)/2,ty=H>ch?clamp(ch*.5-pY*H,ch-H,0):(ch-H)/2;
   if(lastLoc!==l.id){camX=tx;camY=ty;lastLoc=l.id;}else{camX+=(tx-camX)*.15;camY+=(ty-camY)*.15;}
   ctx.fillStyle='#cfd8dc';ctx.fillRect(0,0,cw,ch);
