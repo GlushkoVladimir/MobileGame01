@@ -1,0 +1,77 @@
+{
+ "canvas": [
+  1024,
+  1024
+ ],
+ "folder": "img/characters/boy",
+ "gender": "m",
+ "heightFrac": 0.17,
+ "gameSpeed": 2,
+ "layers": [
+  {
+   "name": "arm-far",
+   "pivot": [
+    0.532,
+    0.386
+   ]
+  },
+  {
+   "name": "leg-far",
+   "pivot": [
+    0.514,
+    0.647
+   ]
+  },
+  {
+   "name": "leg-near",
+   "pivot": [
+    0.473,
+    0.655
+   ]
+  },
+  {
+   "name": "backpack",
+   "pivot": [
+    0.45,
+    0.36
+   ]
+  },
+  {
+   "name": "body",
+   "pivot": [
+    0.5,
+    0.9
+   ]
+  },
+  {
+   "name": "scarf-tail",
+   "pivot": [
+    0.558,
+    0.39
+   ]
+  },
+  {
+   "name": "head",
+   "pivot": [
+    0.505,
+    0.285
+   ]
+  },
+  {
+   "name": "arm-near",
+   "pivot": [
+    0.454,
+    0.39
+   ]
+  }
+ ],
+ "params": {
+  "arm": 21,
+  "leg": 17,
+  "bob": 4,
+  "tilt": 0.5,
+  "scarf": 0,
+  "speed": 1,
+  "breath": 2.5
+ }
+}
