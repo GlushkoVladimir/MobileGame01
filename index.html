@@ -73,12 +73,17 @@ const loadData=window.__MAP__?Promise.resolve([window.__MAP__,window.__EV__,wind
 let CH=null,lastDir=1;
 function initChar(c){if(!c)return;CH=c;CH.imgs={};CH.ok=false;c.layers.forEach(l=>{const im=new Image();im.onload=()=>{CH.imgs[l.name]=im;if(Object.keys(CH.imgs).length===c.layers.length)CH.ok=true;};im.src=`${c.folder}/${l.name}.webp`;});}
 const dollReady=()=>CH&&CH.ok&&CH.gender===S.g;
+let walking=false,wph=0,wamp=0,lastT=0;
 function drawDoll(px,py,moving,time,dir){
-  const P=CH.params,Wc=CH.canvas[0],Hc=CH.canvas[1],s=ch*CH.heightFrac/Hc,r=d=>d*Math.PI/180;
-  const ph=time/1000*(CH.gameSpeed||P.speed)*Math.PI*2,sw=moving?Math.sin(ph):0;
-  const bob=moving?-P.bob*Math.abs(Math.sin(ph)):-P.breath*(.5+.5*Math.sin(time/700));
-  const A={'arm-near':r(P.arm)*sw+(moving?0:r(2)*Math.sin(time/900)),'arm-far':-r(P.arm)*sw-(moving?0:r(2)*Math.sin(time/900)),'leg-near':-r(P.leg)*sw,'leg-far':r(P.leg)*sw,
-    'head':moving?r(P.tilt)*Math.sin(2*ph):r(1)*Math.sin(time/1100),'scarf-tail':moving?r(P.scarf)*Math.sin(ph-.9):r(2)*Math.sin(time/800),'backpack':moving?r(1.5)*Math.sin(2*ph+.5):0};
+  const P=CH.params,Wc=CH.canvas[0],Hc=CH.canvas[1],s=ch*CH.heightFrac/Hc,r=d=>d*Math.PI/180,k=.48/s;
+  const dt=Math.min(.05,Math.max(0,(time-lastT)/1000));lastT=time;
+  wamp+=((moving?1:0)-wamp)*Math.min(1,dt*10);
+  wph+=dt*(CH.gameSpeed||P.speed)*Math.PI*2*(.3+.7*wamp);
+  const sw=Math.sin(wph)*wamp,idle=1-wamp,ti=time/1000;
+  const bob=-(P.bob*k*Math.abs(Math.sin(wph))*wamp+P.breath*k*(.5+.5*Math.sin(ti*1.4))*idle);
+  const sway=idle*r(3)*Math.sin(ti*1.1);
+  const A={'arm-near':r(P.arm)*sw+sway,'arm-far':-r(P.arm)*sw-sway,'leg-near':-r(P.leg)*sw,'leg-far':r(P.leg)*sw,
+    'head':r(P.tilt)*Math.sin(2*wph)*wamp+idle*r(1.5)*Math.sin(ti*.9),'scarf-tail':r(P.scarf)*Math.sin(wph-.9)*wamp+r(2)*Math.sin(ti)*idle,'backpack':r(1.5)*Math.sin(2*wph+.5)*wamp};
   ctx.save();ctx.translate(px,py);ctx.scale(dir*s,s);ctx.translate(-Wc/2,-Hc);
   ctx.fillStyle='rgba(0,0,0,.22)';ctx.beginPath();ctx.ellipse(Wc*.5,Hc*.99,Wc*.14,Hc*.016,0,0,7);ctx.fill();
   CH.layers.forEach(l=>{const im=CH.imgs[l.name],x=l.pivot[0]*Wc,y=l.pivot[1]*Hc;
@@ -215,7 +220,7 @@ async function resolveCell(){
 async function doRoll(){
   $('roll').disabled=true;
   const d=1+Math.floor(rnd()*6),l=LOC();log(`🎲 Выпало ${d}`);
-  for(let s=0;s<d&&S.pos<l.cells.length-1;s++){S.pos++;await sleep(240);}
+  walking=true;for(let s=0;s<d&&S.pos<l.cells.length-1;s++){S.pos++;await sleep(240);}walking=false;
   save();await resolveCell();
   hud();$('roll').disabled=false;
 }
@@ -247,7 +252,7 @@ function draw(time){
       if(q.t==='exit'){const d=q.to==='random'?'❓':(LOC(q.to)||{}).icon||'';ctx.font='16px system-ui,"Apple Color Emoji"';ctx.fillText(d,x,y-26);}}
     ctx.globalAlpha=1;});
   if(Math.abs(c.x-pX)>.002)lastDir=c.x>pX?1:-1;
-  if(dollReady())drawDoll(camX+pX*W,camY+pY*H+8,mvg,time,lastDir);
+  if(dollReady())drawDoll(camX+pX*W,camY+pY*H+8,walking||mvg,time,lastDir);
   else{
   const gd=GENDERS.find(x=>x.id===S.g),bob=mvg?Math.abs(Math.sin(time/90))*5:0,sw=mvg?Math.sin(time/90)*7:0,x=camX+pX*W,y=camY+pY*H-34-bob;
   ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.ellipse(x,y+38+bob,16,5,0,0,7);ctx.fill();
