@@ -69,9 +69,26 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 const $=id=>document.getElementById(id);
 let MAP,EV,S,photoURL='';const KEY='life_solo_v2';
 const fj=u=>fetch(u).then(r=>r.json());
-const loadData=window.__MAP__?Promise.resolve([window.__MAP__,window.__EV__]):Promise.all([fj('data/map.json'),fj('data/events.json')]);
+const loadData=window.__MAP__?Promise.resolve([window.__MAP__,window.__EV__,window.__CH__||null]):Promise.all([fj('data/map.json'),fj('data/events.json'),fj('data/characters.json').catch(()=>null)]);
+let CH=null,lastDir=1;
+function initChar(c){if(!c)return;CH=c;CH.imgs={};CH.ok=false;c.layers.forEach(l=>{const im=new Image();im.onload=()=>{CH.imgs[l.name]=im;if(Object.keys(CH.imgs).length===c.layers.length)CH.ok=true;};im.src=`${c.folder}/${l.name}.webp`;});}
+const dollReady=()=>CH&&CH.ok&&CH.gender===S.g;
+function drawDoll(px,py,moving,time,dir){
+  const P=CH.params,Wc=CH.canvas[0],Hc=CH.canvas[1],s=ch*CH.heightFrac/Hc,r=d=>d*Math.PI/180;
+  const ph=time/1000*(CH.gameSpeed||P.speed)*Math.PI*2,sw=moving?Math.sin(ph):0;
+  const bob=moving?-P.bob*Math.abs(Math.sin(ph)):-P.breath*(.5+.5*Math.sin(time/700));
+  const A={'arm-near':r(P.arm)*sw+(moving?0:r(2)*Math.sin(time/900)),'arm-far':-r(P.arm)*sw-(moving?0:r(2)*Math.sin(time/900)),'leg-near':-r(P.leg)*sw,'leg-far':r(P.leg)*sw,
+    'head':moving?r(P.tilt)*Math.sin(2*ph):r(1)*Math.sin(time/1100),'scarf-tail':moving?r(P.scarf)*Math.sin(ph-.9):r(2)*Math.sin(time/800),'backpack':moving?r(1.5)*Math.sin(2*ph+.5):0};
+  ctx.save();ctx.translate(px,py);ctx.scale(dir*s,s);ctx.translate(-Wc/2,-Hc);
+  ctx.fillStyle='rgba(0,0,0,.22)';ctx.beginPath();ctx.ellipse(Wc*.5,Hc*.99,Wc*.14,Hc*.016,0,0,7);ctx.fill();
+  CH.layers.forEach(l=>{const im=CH.imgs[l.name],x=l.pivot[0]*Wc,y=l.pivot[1]*Hc;
+    ctx.save();ctx.translate(x,y+(l.name.startsWith('leg')?0:bob));ctx.rotate(A[l.name]||0);ctx.translate(-x,-y);ctx.drawImage(im,0,0,Wc,Hc);ctx.restore();});
+  ctx.restore();
+}
 const GENDERS=[{id:'f',ic:'👧',n:'Девочка',col:'#d0577a'},{id:'m',ic:'👦',n:'Мальчик',col:'#3b82a0'}];
 const imgPath=l=>l.image||`${l.folder}/winter-day.webp`;
+const KINDS={find:'find',trial:'trial',memory:'memory'};
+const CELL={event:['#e0a93a','⭐'],find:['#6fb36f','🍀'],trial:['#7c5cbf','🎲'],memory:['#3b82a0','📖'],exit:['#d0577a','🚪']};
 const cfg=()=>MAP.config,LOC=id=>MAP.locations.find(l=>l.id===(id||S.loc));
 
 /* ===== ЯДРО ===== */
@@ -85,7 +102,7 @@ const need=h=>clamp(Math.round(7-6*clamp(.85-h+.03*(luck()-5),.1,.95)),2,6);
 const pct=n=>Math.round((7-n)/6*100);
 const fxText=fx=>Object.entries(fx||{}).map(([k,v])=>EV.sym[k]+(v>0?'+':'')+v).join(' ');
 function addSt(id){const e=S.st.find(x=>x.id===id),d=EV.statuses[id].days;if(e)e.left=d;else S.st.push({id,left:d});}
-function applyFx(fx){for(const k in fx){if(k==='cash')S.cash=Math.max(0,S.cash+fx[k]);else if(k==='health')S.health=clamp(S.health+fx[k],1,10);else S[k]=clamp(S[k]+fx[k],0,10);}}
+function applyFx(fx){for(const k in fx){if(k==='cash')S.cash=Math.max(0,S.cash+fx[k]);else if(k==='health')S.health=clamp(S.health+fx[k],0,10);else S[k]=clamp(S[k]+fx[k],0,10);}}
 function openness(){const o=cfg().openness;return lerp(o.min,o.max,clamp((age()-o.ageFrom)/(o.ageTo-o.ageFrom),0,1));}
 function startDay(){
   const c=cfg().locationsPerDay,lo=Math.max(3,c[0]),hi=Math.max(lo,c[1]);
@@ -95,12 +112,12 @@ function startDay(){
 function newGame(name,g){const s=cfg().start;S={name,g,day:1,health:s.health,cash:s.cash,luck:s.luck,st:[],tags:{},flags:{}};startDay();}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
 function load(){try{const s=localStorage.getItem(KEY);return s?JSON.parse(s):null;}catch(e){return null;}}
-function cardsFor(l){const out=[];[].concat(l.pool).forEach(p=>(EV.pools[p]||[]).forEach(c=>out.push({...c,_p:p})));
-  return shuffle(out.filter(c=>(!c.g||c.g===S.g)&&(c.minAge==null||age()>=c.minAge)&&(c.maxAge==null||age()<=c.maxAge)&&(!c.req||hasSt(c.req)))).slice(0,3);}
+function cardsFor(l,kind='card',n=3){const out=[];[].concat(l.pool,'common').forEach(p=>(EV.pools[p]||[]).forEach(c=>{if((c.kind||'card')===kind)out.push({...c,_p:p});}));
+  return shuffle(out.filter(c=>(!c.g||c.g===S.g)&&(c.minAge==null||age()>=c.minAge)&&(c.maxAge==null||age()<=c.maxAge)&&(!c.req||hasSt(c.req)))).slice(0,n);}
 function pickDest(dest){
   const fin=MAP.locations.find(l=>l.role==='finish').id;
   if(S.stopsDone>=S.stopsPlanned)return fin;
-  const free=MAP.locations.filter(l=>l.role==='stop'&&!S.visited.includes(l.id));
+  const free=MAP.locations.filter(l=>l.role==='stop'&&l.cells.length>1&&!S.visited.includes(l.id));
   if(!free.length)return fin;
   const ok=id=>free.some(x=>x.id===id),op=openness();
   if(dest!=='random'&&ok(dest)&&rnd()>=op-cfg().openness.min)return dest;
@@ -136,11 +153,33 @@ async function visit(){
   if(c.risk!=null){nd=need(c.risk);roll=1+Math.floor(rnd()*6);ok=roll>=nd;}
   const fx=ok?(c.fx||{}):(c.fail||{}),st=ok?c.st:c.stf;
   applyFx(fx);if(st)addSt(st);if(ok&&c.cure)S.st=S.st.filter(x=>x.id!==c.cure);
-  const tag=c.tag||EV.poolTags[c._p]||'none';S.tags[tag]=(S.tags[tag]||0)+1;
+  const tag=c.tag||EV.poolTags[c._p];if(tag)S.tags[tag]=(S.tags[tag]||0)+1;
   const has=Object.keys(fx).length||st||c.cure;
   const img=has?pic(ok?'img/ui/good.webp':'img/ui/bad.webp',ok?'😎':'🤦'):'';
   await ask(esc(c.t),`${img}${c.risk!=null?`🎲 Выпало ${roll} (нужно ${nd}+)<br>`:''}${ok?'✅':'❌'} ${esc((ok?c.o:c.f)||'')}<br>${fxText(fx)}${st?' '+EV.statuses[st].ic+' '+EV.statuses[st].n:''}`,['Дальше']);
+  if(S.health<=0)await gameOver('Здоровье закончилось.');
   hud();save();
+}
+async function visitOne(t){
+  const l=LOC(),kind=KINDS[t],cs=cardsFor(l,kind,1);
+  if(!cs.length){log(`${l.icon} ${l.name}: тут тихо`);return;}
+  const c=cs[0],tag=c.tag||EV.poolTags[c._p];if(tag)S.tags[tag]=(S.tags[tag]||0)+1;
+  if(kind==='find'){applyFx(c.fx||{});if(c.st)addSt(c.st);
+    await ask(`🍀 ${esc(c.t)}`,`${esc(c.x)}<br>${fxText(c.fx)}${c.st?' '+EV.statuses[c.st].ic+' '+EV.statuses[c.st].n:''}`,['Ага']);}
+  else if(kind==='trial'){
+    await ask(`🎲 ${esc(c.t)}`,esc(c.x),['Бросить кубик']);
+    const r=1+Math.floor(rnd()*6),sc=r+Math.round((luck()-5)/3),key=sc>=5?'great':sc>=3?'ok':'bad',o=c[key]||{};
+    applyFx(o.fx||{});if(o.st)addSt(o.st);
+    await ask(esc(c.t),`${pic(key==='bad'?'img/ui/bad.webp':'img/ui/good.webp',key==='bad'?'🤦':'😎')}🎲 Выпало ${r}: ${{great:'отлично',ok:'нормально',bad:'плохо'}[key]}<br>${esc(o.t||'')}<br>${fxText(o.fx)}${o.st?' '+EV.statuses[o.st].ic+' '+EV.statuses[o.st].n:''}`,['Дальше']);}
+  else{S.album=S.album||[];if(!S.album.includes(c.t))S.album.push(c.t);
+    await ask(`📖 ${esc(c.t)}`,`${esc(c.x)}${c.src?`<br><small>${esc(c.src)}</small>`:''}`,['В альбом']);}
+  if(S.health<=0)await gameOver('Здоровье закончилось.');
+  hud();save();
+}
+async function gameOver(why){
+  try{localStorage.removeItem(KEY);}catch(e){}
+  await ask('💀 Жизнь оборвалась',`${esc(why)}<br>Вам было ${age()} лет.<br>💵${S.cash} 🍀${S.luck}`,['Начать заново']);
+  location.reload();await new Promise(()=>{});
 }
 async function travel(dest){
   const id=pickDest(dest),l=LOC(id);
@@ -153,6 +192,7 @@ async function endDay(){
   S.st.forEach(x=>{const d=EV.statuses[x.id];if(d.dayFx){applyFx(d.dayFx);lines.push(`${d.ic} ${d.n}: ${fxText(d.dayFx)}`);}x.left--;});
   S.st=S.st.filter(x=>x.left>0);
   await ask(`🌙 Конец года ${S.day}`,lines.join('<br>')||'Тихая ночь.',['Спать']);
+  if(S.health<=0)return gameOver('Болезнь не отступила.');
   const ev=shuffle(EV.life.filter(e=>e.minDay<=S.day&&!S.flags[e.id]))[0];
   if(ev&&S.day<cfg().days&&rnd()<.5){S.flags[ev.id]=1;applyFx(ev.fx);if(ev.st)addSt(ev.st);
     await ask(`📅 ${esc(ev.t)}`,`${esc(ev.x)}<br>${fxText(ev.fx)}`,['Дальше']);}
@@ -168,7 +208,7 @@ async function ending(){
 }
 async function resolveCell(){
   const l=LOC(),c=l.cells[S.pos],last=S.pos===l.cells.length-1;
-  if(c.t==='event')await visit();
+  if(c.t==='event')await visit();else if(KINDS[c.t])await visitOne(c.t);
   if(c.t==='exit'){await travel(c.to||'random');return;}
   if(last){if(l.role==='finish'){await endDay();return;}await travel('random');}
 }
@@ -202,10 +242,13 @@ function draw(time){
     if(x<-30||x>cw+30||y<-30||y>ch+30)return;
     ctx.globalAlpha=i<S.pos?.5:1;
     if(q.t==='path'){ctx.fillStyle='rgba(255,255,255,.9)';ctx.beginPath();ctx.arc(x,y,5,0,7);ctx.fill();}
-    else{ctx.fillStyle=q.t==='event'?'#e0a93a':'#d0577a';ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,14,0,7);ctx.fill();ctx.stroke();
-      ctx.font='15px system-ui,"Apple Color Emoji","Segoe UI Emoji"';ctx.fillStyle='#fff';ctx.fillText(q.t==='event'?'⭐':'🚪',x,y+1);
+    else{ctx.fillStyle=(CELL[q.t]||CELL.event)[0];ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,14,0,7);ctx.fill();ctx.stroke();
+      ctx.font='15px system-ui,"Apple Color Emoji","Segoe UI Emoji"';ctx.fillStyle='#fff';ctx.fillText((CELL[q.t]||CELL.event)[1],x,y+1);
       if(q.t==='exit'){const d=q.to==='random'?'❓':(LOC(q.to)||{}).icon||'';ctx.font='16px system-ui,"Apple Color Emoji"';ctx.fillText(d,x,y-26);}}
     ctx.globalAlpha=1;});
+  if(Math.abs(c.x-pX)>.002)lastDir=c.x>pX?1:-1;
+  if(dollReady())drawDoll(camX+pX*W,camY+pY*H+8,mvg,time,lastDir);
+  else{
   const gd=GENDERS.find(x=>x.id===S.g),bob=mvg?Math.abs(Math.sin(time/90))*5:0,sw=mvg?Math.sin(time/90)*7:0,x=camX+pX*W,y=camY+pY*H-34-bob;
   ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.ellipse(x,y+38+bob,16,5,0,0,7);ctx.fill();
   ctx.strokeStyle='#4a3a2c';ctx.lineWidth=4;ctx.lineCap='round';
@@ -216,6 +259,7 @@ function draw(time){
   ctx.fillStyle='#5a3a22';ctx.beginPath();ctx.arc(x,y-17,13,Math.PI,0);ctx.fill();
   if(S.g==='f'){ctx.beginPath();ctx.arc(x-14,y-12,4,0,7);ctx.arc(x+14,y-12,4,0,7);ctx.fill();}
   ctx.fillStyle='#2a3340';ctx.beginPath();ctx.arc(x-4,y-14,1.6,0,7);ctx.arc(x+4,y-14,1.6,0,7);ctx.fill();
+  }
   if(fadeA>0){ctx.fillStyle=`rgba(0,0,0,${fadeA})`;ctx.fillRect(0,0,cw,ch);}
   requestAnimationFrame(draw);
 }
@@ -225,7 +269,7 @@ function startGame(){
   hud();log(`Утро. ${age()} лет. Бросайте кубик!`);$('roll').disabled=false;$('roll').onclick=doRoll;requestAnimationFrame(draw);
 }
 /* ===== ЗАПУСК ===== */
-loadData.then(([m,e])=>{MAP=m;EV=e;let sel=GENDERS[0];
+loadData.then(([m,e,c])=>{MAP=m;EV=e;initChar(c);let sel=GENDERS[0];
   $('gen').innerHTML=GENDERS.map((g,i)=>`<button type="button" data-i="${i}" aria-pressed="${i===0}"><b>${g.ic} ${g.n}</b></button>`).join('');
   $('gen').onclick=ev=>{const b=ev.target.closest('button');if(!b)return;sel=GENDERS[+b.dataset.i];[...$('gen').children].forEach(x=>x.setAttribute('aria-pressed',x===b));};
   $('photo').onchange=ev=>{const f=ev.target.files[0];if(f)photoURL=URL.createObjectURL(f);};

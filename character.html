@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Тестер персонажа</title>
+<style>
+:root{color-scheme:light;--bg:#eef1f2;--panel:#fff;--ink:#1c2b39;--mut:#5d6b78;--acc:#2d6a66;--line:#cfd8dc;
+  box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0f1a22;--panel:#18262f;--ink:#e8eef1;--mut:#9aabb6;--acc:#5fc2b6;--line:#2c3d48}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0f1a22;--panel:#18262f;--ink:#e8eef1;--mut:#9aabb6;--acc:#5fc2b6;--line:#2c3d48}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#app{display:grid;grid-template-columns:270px minmax(0,1fr);min-height:100vh}
+aside{padding:14px;border-right:1px solid var(--line);background:var(--panel)}
+main{padding:14px;min-width:0}
+h1{font:700 20px Georgia,serif;margin:0 0 10px}h2{font-size:14px;margin:14px 0 6px}
+button,.btn{display:block;width:100%;margin:5px 0;padding:8px 10px;text-align:left;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;cursor:pointer;font:inherit}
+button[aria-pressed="true"]{border-color:var(--acc);box-shadow:inset 3px 0 0 var(--acc)}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}.row button,.row .btn{width:auto;margin:0}
+.lay{display:flex;justify-content:space-between;gap:6px}.lay small{color:var(--mut)}
+.sl{display:grid;grid-template-columns:1fr 54px;gap:6px;align-items:center;margin:3px 0;font-size:12px}
+.sl input[type=range]{grid-column:1/3;width:100%}
+.hint{color:var(--mut);font-size:12px}
+canvas{display:block;max-width:100%;border:1px solid var(--line);border-radius:8px;background:var(--panel);cursor:crosshair;touch-action:none}
+#mini{cursor:default;margin-top:10px}
+@media (max-width:760px){#app{grid-template-columns:1fr}aside{border-right:0;border-bottom:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<div id="app">
+<aside>
+  <h1>Тестер персонажа</h1>
+  <label class="btn">📂 Загрузить слои (PNG/WebP)<input id="files" type="file" multiple accept="image/*" hidden></label>
+  <button id="demo" type="button">🧪 Демо-кукла (без файлов)</button>
+  <p class="hint">Имя файла должно содержать название слоя: arm-far, leg-far, leg-near, backpack, body, scarf-tail, head, arm-near. Все слои одного размера.</p>
+  <h2>Слои (сзади вперёд)</h2>
+  <div id="layers"></div>
+  <h2>Движение</h2>
+  <div id="sliders"></div>
+  <button id="exp" type="button">⬇ Скачать characters.json</button>
+  <label class="btn">📂 Открыть characters.json<input id="jin" type="file" accept=".json" hidden></label>
+</aside>
+<main>
+  <div class="row">
+    <button id="mw" type="button" aria-pressed="true">🚶 Идёт</button>
+    <button id="mi" type="button" aria-pressed="false">🧍 Стоит</button>
+    <button id="fl" type="button" aria-pressed="false">↔ Влево</button>
+    <label class="btn">🖼 Фон (карта места)<input id="bgf" type="file" accept="image/*" hidden></label>
+  </div>
+  <canvas id="cv" width="900" height="560"></canvas>
+  <p class="hint">Выберите слой слева и кликните по картинке: там будет его точка вращения (плечо, бедро, шея). Оранжевая точка показывает выбранный слой.</p>
+  <canvas id="mini" width="420" height="200"></canvas>
+  <p class="hint">Внизу персонаж в размере, близком к игровому.</p>
+</main>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const ORDER=['arm-far','leg-far','leg-near','backpack','body','scarf-tail','head','arm-near'];
+const RU={'arm-far':'Дальняя рука','leg-far':'Дальняя нога','leg-near':'Ближняя нога','backpack':'Рюкзак','body':'Туловище','scarf-tail':'Хвост шарфа','head':'Голова','arm-near':'Ближняя рука'};
+const DEF={'arm-far':[.532,.386],'leg-far':[.514,.647],'leg-near':[.473,.655],'backpack':[.45,.36],'body':[.5,.9],'scarf-tail':[.558,.39],'head':[.505,.285],'arm-near':[.454,.39]};
+const P={arm:28,leg:24,bob:6,tilt:2,scarf:0,speed:1.6,breath:4};
+const SL=[['arm','Размах рук, °',0,60,1],['leg','Размах ног, °',0,50,1],['bob','Подпрыгивание, px',0,24,1],['tilt','Наклон головы, °',0,10,.5],['scarf','Качание шарфа, °',0,30,1],['speed','Шагов в секунду',.5,4,.1],['breath','Дыхание, px',0,12,.5]];
+let IM={},PV={},W=1024,H=1024,sel='arm-near',mode='walk',flip=1,bg=null;
+try{Object.assign(PV,JSON.parse(localStorage.getItem('life_char_pv')||'{}'));}catch(e){}
+const store=()=>{try{localStorage.setItem('life_char_pv',JSON.stringify(PV));}catch(e){}};
+const pv=n=>PV[n]||DEF[n];
+function ui(){
+  $('layers').innerHTML=ORDER.map(n=>`<button type="button" data-n="${n}" aria-pressed="${n===sel}"><span class="lay"><span>${IM[n]?'✓':'✗'} ${RU[n]}</span><small>${pv(n).map(v=>v.toFixed(2)).join(', ')}</small></span></button>`).join('');
+  $('sliders').innerHTML=SL.map(([k,l,a,b,s])=>`<div class="sl"><span>${l}</span><b id="v_${k}">${P[k]}</b><input type="range" data-k="${k}" min="${a}" max="${b}" step="${s}" value="${P[k]}"></div>`).join('');
+}
+$('layers').onclick=e=>{const b=e.target.closest('button');if(b){sel=b.dataset.n;ui();}};
+$('sliders').oninput=e=>{const k=e.target.dataset.k;if(k){P[k]=+e.target.value;$('v_'+k).textContent=P[k];}};
+function setMode(m){mode=m;$('mw').setAttribute('aria-pressed',m==='walk');$('mi').setAttribute('aria-pressed',m==='idle');}
+$('mw').onclick=()=>setMode('walk');$('mi').onclick=()=>setMode('idle');
+$('fl').onclick=()=>{flip=-flip;$('fl').setAttribute('aria-pressed',flip<0);$('fl').textContent=flip<0?'↔ Вправо':'↔ Влево';};
+$('files').onchange=e=>{[...e.target.files].forEach(f=>{
+  const base=f.name.replace(/\.[^.]+$/,'').toLowerCase(),n=ORDER.find(x=>base.includes(x))||(base.includes('bag')?'backpack':null);if(!n)return;
+  const im=new Image();im.onload=()=>{IM[n]=im;W=im.naturalWidth;H=im.naturalHeight;ui();};im.src=URL.createObjectURL(f);});};
+$('bgf').onchange=e=>{const f=e.target.files[0];if(!f)return;const im=new Image();im.onload=()=>bg=im;im.src=URL.createObjectURL(f);};
+function mk(draw){const c=document.createElement('canvas');c.width=c.height=512;draw(c.getContext('2d'));return c;}
+const rr=(c,x,y,w,h,r,f)=>{c.fillStyle=f;c.beginPath();c.roundRect(x,y,w,h,r);c.fill();c.strokeStyle='#2a1d12';c.lineWidth=4;c.stroke();};
+$('demo').onclick=()=>{W=H=512;
+  const L={'arm-far':c=>{rr(c,236,170,34,120,16,'#3f7a3c');rr(c,234,280,38,34,14,'#7a5a3c');},
+   'leg-far':c=>{rr(c,226,300,42,150,12,'#2f5d8a');rr(c,214,440,70,36,14,'#8a5a30');},
+   'leg-near':c=>{rr(c,252,300,42,150,12,'#3a6ea5');rr(c,240,440,76,36,14,'#a56a34');},
+   'backpack':c=>rr(c,170,180,70,110,18,'#e0a93a'),
+   'body':c=>rr(c,200,160,100,160,26,'#4f9a4a'),
+   'scarf-tail':c=>rr(c,282,176,24,90,8,'#c44a3a'),
+   'head':c=>{rr(c,210,60,92,90,40,'#f3d2b5');rr(c,204,40,104,44,22,'#c44a3a');c.fillStyle='#2a1d12';c.beginPath();c.arc(284,108,5,0,7);c.fill();},
+   'arm-near':c=>{rr(c,246,170,34,120,16,'#4f9a4a');rr(c,244,280,38,34,14,'#8a6a46');}};
+  ORDER.forEach(n=>IM[n]=mk(L[n]));PV['arm-near']=[.5,.35];PV['arm-far']=[.5,.35];PV['leg-near']=[.5,.6];PV['leg-far']=[.5,.6];PV['head']=[.5,.28];PV['scarf-tail']=[.56,.34];PV['backpack']=[.4,.35];PV['body']=[.5,.9];ui();};
+function drawChar(c,s,ox,oy,t){
+  const n0=ORDER.find(n=>IM[n]);if(!n0)return;
+  c.save();c.translate(ox+W*s/2,oy);c.scale(flip*s,s);c.translate(-W/2,0);
+  const walk=mode==='walk',ph=t/1000*P.speed*Math.PI*2,sw=walk?Math.sin(ph):0,r=d=>d*Math.PI/180;
+  const bob=walk?-P.bob*Math.abs(Math.sin(ph)):-P.breath*(.5+.5*Math.sin(t/700));
+  const A={'arm-near':r(P.arm)*sw+(walk?0:r(2)*Math.sin(t/900)),'arm-far':-r(P.arm)*sw-(walk?0:r(2)*Math.sin(t/900)),
+    'leg-near':-r(P.leg)*sw,'leg-far':r(P.leg)*sw,
+    'head':walk?r(P.tilt)*Math.sin(2*ph):r(1)*Math.sin(t/1100),
+    'scarf-tail':walk?r(P.scarf)*Math.sin(ph-.9):r(2)*Math.sin(t/800),
+    'backpack':walk?r(1.5)*Math.sin(2*ph+.5):0,'body':0};
+  c.fillStyle='rgba(0,0,0,.18)';c.beginPath();c.ellipse(W*.5,H*.965,W*.12,H*.014,0,0,7);c.fill();
+  ORDER.forEach(n=>{const im=IM[n];if(!im)return;const[p,q]=pv(n),x=p*W,y=q*H,leg=n.startsWith('leg');
+    c.save();c.translate(x,y+(leg?0:bob));c.rotate(A[n]||0);c.translate(-x,-y);c.drawImage(im,0,0,W,H);c.restore();});
+  c.restore();
+}
+function scene(c,w,h,s,t,marks){
+  c.clearRect(0,0,w,h);
+  if(bg){const k=Math.max(w/bg.naturalWidth,h/bg.naturalHeight);c.drawImage(bg,(w-bg.naturalWidth*k)/2,(h-bg.naturalHeight*k)/2,bg.naturalWidth*k,bg.naturalHeight*k);}
+  else{c.fillStyle='#e6eef0';c.fillRect(0,0,w,h);c.fillStyle='#fff';c.fillRect(0,h*.9,w,h*.1);}
+  const ox=(w-W*s)/2,oy=h*.95-H*s*.97;drawChar(c,s,ox,oy,t);
+  if(marks&&IM[sel]){const[p,q]=pv(sel),x=ox+(flip>0?p*W:W-p*W)*s,y=oy+q*H*s;
+    c.fillStyle='#ff7a1a';c.strokeStyle='#fff';c.lineWidth=3;c.beginPath();c.arc(x,y,7,0,7);c.fill();c.stroke();}
+  return[ox,oy];
+}
+function frame(t){
+  const cv=$('cv'),c=cv.getContext('2d');scene(c,cv.width,cv.height,cv.height*.88/H,t,true);
+  const m=$('mini'),mc=m.getContext('2d');scene(mc,m.width,m.height,120/H,t,false);
+  requestAnimationFrame(frame);
+}
+$('cv').onpointerdown=e=>{if(!IM[sel])return;const cv=$('cv'),r=cv.getBoundingClientRect(),k=cv.width/r.width,
+  s=cv.height*.88/H,ox=(cv.width-W*s)/2,oy=cv.height*.95-H*s*.97;
+  let x=((e.clientX-r.left)*k-ox)/s;const y=((e.clientY-r.top)*k-oy)/s;if(flip<0)x=W-x;
+  PV[sel]=[+(x/W).toFixed(3),+(y/H).toFixed(3)];store();ui();};
+$('exp').onclick=()=>{const o={canvas:[W,H],layers:ORDER.map(n=>({name:n,pivot:pv(n)})),params:P};
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(o,null,1)],{type:'application/json'}));a.download='characters.json';a.click();};
+$('jin').onchange=e=>{const f=e.target.files[0];if(f)f.text().then(t=>{try{const o=JSON.parse(t);o.layers.forEach(l=>PV[l.name]=l.pivot);Object.assign(P,o.params||{});store();ui();}catch(err){}});};
+ui();requestAnimationFrame(frame);
+</script>
+</body>
+</html>

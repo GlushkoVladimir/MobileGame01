@@ -43,6 +43,8 @@ svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 <aside>
   <h1>Редактор карты</h1>
   <div id="list"></div>
+  <button id="add" type="button">＋ Новое место</button>
+  <button id="fillp" type="button">🍀 Пустые клетки → находки (во всех местах)</button>
   <label class="btn">📂 Открыть map.json<input id="open" type="file" accept=".json,application/json" hidden></label>
   <button id="save" type="button">⬇ Скачать map.json</button>
   <button id="reset" type="button">↺ Сбросить к исходной</button>
@@ -50,6 +52,7 @@ svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 </aside>
 <main>
   <div class="row">
+    <label>ID <input type="text" id="lid" size="12" title="латиницей, без пробелов"></label>
     <label>Название <input type="text" id="nm" size="16"></label>
     <label>Значок <input type="text" id="ic" size="3"></label>
     <label>Пул событий <input type="text" id="pool" size="16" title="Через запятую, если несколько"></label>
@@ -59,8 +62,11 @@ svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
   </div>
   <div class="row" id="tools">
     <b>Ставить:</b>
-    <label><input type="radio" name="tool" value="path" checked> ⚪ путь</label>
-    <label><input type="radio" name="tool" value="event"> ⭐ событие</label>
+    <label><input type="radio" name="tool" value="event" checked> ⭐ сцена</label>
+    <label><input type="radio" name="tool" value="find"> 🍀 находка</label>
+    <label><input type="radio" name="tool" value="trial"> 🎲 испытание</label>
+    <label><input type="radio" name="tool" value="memory"> 📖 память</label>
+    <label><input type="radio" name="tool" value="path"> ⚪ пусто</label>
     <label><input type="radio" name="tool" value="exit"> 🚪 выход →</label>
     <select id="dest"></select>
     <span class="hint">Клик по картинке добавляет клетку после выбранной. Esc — снять выбор.</span>
@@ -72,16 +78,16 @@ svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 <script>
 const $=id=>document.getElementById(id);
 const DEFAULT={"config": {"days": 8, "startAge": 3, "locationsPerDay": [3, 5], "openness": {"ageFrom": 3, "ageTo": 13, "min": 0.15, "max": 1}, "start": {"health": 7, "cash": 20, "luck": 5}, "_help": "openness: шанс, что выход ведёт в любое место (а не в соседнее из near). Растёт с возрастом от min до max."}, "locations": [{"id": "yard-start", "name": "Двор — старт", "icon": "🏘️", "pool": ["home", "yard"], "role": "start", "folder": "img/locations/yard-start", "near": ["park", "school"], "cells": [{"x": 0.06, "y": 0.78, "t": "path"}, {"x": 0.14, "y": 0.8113, "t": "event"}, {"x": 0.22, "y": 0.819, "t": "path"}, {"x": 0.3, "y": 0.7971, "t": "exit", "to": "random"}, {"x": 0.38, "y": 0.7623, "t": "event"}, {"x": 0.46, "y": 0.7409, "t": "path"}, {"x": 0.54, "y": 0.7491, "t": "event"}, {"x": 0.62, "y": 0.7807, "t": "exit", "to": "random"}, {"x": 0.7, "y": 0.8117, "t": "path"}, {"x": 0.78, "y": 0.8188, "t": "event"}, {"x": 0.86, "y": 0.7965, "t": "path"}, {"x": 0.94, "y": 0.7617, "t": "exit", "to": "random"}]}, {"id": "park", "name": "Парк", "icon": "🌳", "pool": "park", "role": "stop", "folder": "img/locations/park", "near": ["school", "wasteland", "mall"], "cells": [{"x": 0.06, "y": 0.78, "t": "path"}, {"x": 0.14, "y": 0.8113, "t": "event"}, {"x": 0.22, "y": 0.819, "t": "path"}, {"x": 0.3, "y": 0.7971, "t": "exit", "to": "random"}, {"x": 0.38, "y": 0.7623, "t": "event"}, {"x": 0.46, "y": 0.7409, "t": "path"}, {"x": 0.54, "y": 0.7491, "t": "event"}, {"x": 0.62, "y": 0.7807, "t": "exit", "to": "random"}, {"x": 0.7, "y": 0.8117, "t": "path"}, {"x": 0.78, "y": 0.8188, "t": "event"}, {"x": 0.86, "y": 0.7965, "t": "path"}, {"x": 0.94, "y": 0.7617, "t": "exit", "to": "random"}]}, {"id": "school", "name": "Школа", "icon": "🎒", "pool": "school", "role": "stop", "folder": "img/locations/school", "near": ["park", "clinic"], "cells": [{"x": 0.06, "y": 0.78, "t": "path"}, {"x": 0.14, "y": 0.8113, "t": "event"}, {"x": 0.22, "y": 0.819, "t": "path"}, {"x": 0.3, "y": 0.7971, "t": "exit", "to": "random"}, {"x": 0.38, "y": 0.7623, "t": "event"}, {"x": 0.46, "y": 0.7409, "t": "path"}, {"x": 0.54, "y": 0.7491, "t": "event"}, {"x": 0.62, "y": 0.7807, "t": "exit", "to": "random"}, {"x": 0.7, "y": 0.8117, "t": "path"}, {"x": 0.78, "y": 0.8188, "t": "event"}, {"x": 0.86, "y": 0.7965, "t": "path"}, {"x": 0.94, "y": 0.7617, "t": "exit", "to": "random"}]}, {"id": "clinic", "name": "Поликлиника", "icon": "🏥", "pool": "clinic", "role": "stop", "folder": "img/locations/clinic", "near": ["school", "mall"], "cells": [{"x": 0.06, "y": 0.78, "t": "path"}, {"x": 0.14, "y": 0.8113, "t": "event"}, {"x": 0.22, "y": 0.819, "t": "path"}, {"x": 0.3, "y": 0.7971, "t": "exit", "to": "random"}, {"x": 0.38, "y": 0.7623, "t": "event"}, {"x": 0.46, "y": 0.7409, "t": "path"}, {"x": 0.54, "y": 0.7491, "t": "event"}, {"x": 0.62, "y": 0.7807, "t": "exit", "to": "random"}, {"x": 0.7, "y": 0.8117, "t": "path"}, {"x": 0.78, "y": 0.8188, "t": "event"}, {"x": 0.86, "y": 0.7965, "t": "path"}, {"x": 0.94, "y": 0.7617, "t": "exit", "to": "random"}]}, {"id": "mall", "name": "Торговый центр", "icon": "🛍️", "pool": "mall", "role": "stop", "folder": "img/locations/mall", "near": ["park", "grandma"], "cells": [{"x": 0.06, "y": 0.78, "t": "path"}, {"x": 0.14, "y": 0.8113, "t": "event"}, {"x": 0.22, "y": 0.819, "t": "path"}, {"x": 0.3, "y": 0.7971, "t": "exit", "to": "random"}, {"x": 0.38, "y": 0.7623, "t": "event"}, {"x": 0.46, "y": 0.7409, "t": "path"}, {"x": 0.54, "y": 0.7491, "t": "event"}, {"x": 0.62, "y": 0.7807, "t": "exit", "to": "random"}, {"x": 0.7, "y": 0.8117, "t": "path"}, {"x": 0.78, "y": 0.8188, "t": "event"}, {"x": 0.86, "y": 0.7965, "t": "path"}, {"x": 0.94, "y": 0.7617, "t": "exit", "to": "random"}]}, {"id": "wasteland", "name": "Пустырь", "icon": "🏚️", "pool": "wasteland", "role": "stop", "folder": "img/locations/wasteland", "near": ["park", "grandma"], "cells": [{"x": 0.06, "y": 0.78, "t": "path"}, {"x": 0.14, "y": 0.8113, "t": "event"}, {"x": 0.22, "y": 0.819, "t": "path"}, {"x": 0.3, "y": 0.7971, "t": "exit", "to": "random"}, {"x": 0.38, "y": 0.7623, "t": "event"}, {"x": 0.46, "y": 0.7409, "t": "path"}, {"x": 0.54, "y": 0.7491, "t": "event"}, {"x": 0.62, "y": 0.7807, "t": "exit", "to": "random"}, {"x": 0.7, "y": 0.8117, "t": "path"}, {"x": 0.78, "y": 0.8188, "t": "event"}, {"x": 0.86, "y": 0.7965, "t": "path"}, {"x": 0.94, "y": 0.7617, "t": "exit", "to": "random"}]}, {"id": "grandma", "name": "Бабушка", "icon": "👵", "pool": "grandma", "role": "stop", "folder": "img/locations/grandma", "near": ["mall", "wasteland"], "cells": [{"x": 0.06, "y": 0.78, "t": "path"}, {"x": 0.14, "y": 0.8113, "t": "event"}, {"x": 0.22, "y": 0.819, "t": "path"}, {"x": 0.3, "y": 0.7971, "t": "exit", "to": "random"}, {"x": 0.38, "y": 0.7623, "t": "event"}, {"x": 0.46, "y": 0.7409, "t": "path"}, {"x": 0.54, "y": 0.7491, "t": "event"}, {"x": 0.62, "y": 0.7807, "t": "exit", "to": "random"}, {"x": 0.7, "y": 0.8117, "t": "path"}, {"x": 0.78, "y": 0.8188, "t": "event"}, {"x": 0.86, "y": 0.7965, "t": "path"}, {"x": 0.94, "y": 0.7617, "t": "exit", "to": "random"}]}, {"id": "yard-finish", "name": "Двор — финиш", "icon": "🌙", "pool": ["yard", "home"], "role": "finish", "folder": "img/locations/yard-finish", "near": [], "cells": [{"x": 0.06, "y": 0.78, "t": "path"}, {"x": 0.14, "y": 0.8113, "t": "event"}, {"x": 0.22, "y": 0.819, "t": "path"}, {"x": 0.3, "y": 0.7971, "t": "event"}, {"x": 0.38, "y": 0.7623, "t": "path"}, {"x": 0.46, "y": 0.7409, "t": "event"}, {"x": 0.54, "y": 0.7491, "t": "path"}, {"x": 0.62, "y": 0.7807, "t": "event"}, {"x": 0.7, "y": 0.8117, "t": "path"}, {"x": 0.78, "y": 0.8188, "t": "event"}, {"x": 0.86, "y": 0.7965, "t": "path"}, {"x": 0.94, "y": 0.7617, "t": "path"}]}]};
-let M,cur=0,sel=-1,tool='path',localURL={};
+let M,cur=0,sel=-1,tool='event',localURL={};
 try{M=JSON.parse(localStorage.getItem('life_map_v1'));}catch(e){}
 if(!M||!M.locations)M=JSON.parse(JSON.stringify(DEFAULT));
-const L=()=>M.locations[cur],COL={path:'#8fa3b3',event:'#e0a93a',exit:'#d0577a'},IC={path:'',event:'⭐',exit:'🚪'};
+const L=()=>M.locations[cur],COL={path:'#8fa3b3',event:'#e0a93a',find:'#6fb36f',trial:'#7c5cbf',memory:'#3b82a0',exit:'#d0577a'},IC={path:'',event:'⭐',find:'🍀',trial:'🎲',memory:'📖',exit:'🚪'};
 const store=()=>{try{localStorage.setItem('life_map_v1',JSON.stringify(M));}catch(e){}};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function destHtml(v){return '<option value="random">случайно (по возрасту)</option>'+M.locations.filter(l=>l.id!==L().id).map(l=>`<option value="${l.id}"${l.id===v?' selected':''}>${esc(l.name)}</option>`).join('');}
 function render(){
   $('list').innerHTML=M.locations.map((l,i)=>`<button type="button" data-i="${i}" aria-pressed="${i===cur}">${esc(l.icon)} ${esc(l.name)} <span class="hint">(${l.cells.length})</span></button>`).join('');
-  const l=L();$('nm').value=l.name;$('ic').value=l.icon;$('pool').value=[].concat(l.pool).join(',');$('role').value=l.role;
+  const l=L();$('lid').value=l.id;$('nm').value=l.name;$('ic').value=l.icon;$('pool').value=[].concat(l.pool).join(',');$('role').value=l.role;
   $('dest').innerHTML=destHtml('random');
   const ip=l.image||`${l.folder}/winter-day.webp`,src=localURL[l.id]||ip;$('imgp').value=l.image||'';
   $('path').textContent=ip;$('im').onload=()=>$('stage').classList.remove('noimg');$('im').onerror=()=>$('stage').classList.add('noimg');
@@ -92,10 +98,10 @@ function draw(){
   const l=L();$('pl').setAttribute('points',l.cells.map(c=>c.x+','+c.y).join(' '));
   $('pts').innerHTML=l.cells.map((c,i)=>`<div class="pt${i===sel?' sel':''}" data-i="${i}" style="left:${c.x*100}%;top:${c.y*100}%;background:${COL[c.t]}">${IC[c.t]||i+1}</div>`).join('');
   const cnt=t=>l.cells.filter(c=>c.t===t).length,w=[];
-  if(!cnt('event'))w.push('нет клеток-событий');if(l.role!=='finish'&&!cnt('exit'))w.push('нет выходов в другие места');
-  let h=`Клеток: <b>${l.cells.length}</b> · ⭐ ${cnt('event')} · 🚪 ${cnt('exit')}${w.length?` · <span class="warn">${w.join(', ')}</span>`:''}`;
+  if(!cnt('event'))w.push('нет клеток-сцен');if(cnt('path'))w.push('пустых клеток: '+cnt('path'));if(l.role!=='finish'&&!cnt('exit'))w.push('нет выходов в другие места');
+  let h=`Клеток: <b>${l.cells.length}</b> · ⭐ ${cnt('event')} · 🍀 ${cnt('find')} · 🎲 ${cnt('trial')} · 📖 ${cnt('memory')} · 🚪 ${cnt('exit')}${w.length?` · <span class="warn">${w.join(', ')}</span>`:''}`;
   if(sel>=0&&l.cells[sel]){const c=l.cells[sel];
-    h+=`<hr><b>Клетка №${sel+1}</b> <select id="ct"><option value="path">⚪ путь</option><option value="event">⭐ событие</option><option value="exit">🚪 выход</option></select>
+    h+=`<hr><b>Клетка №${sel+1}</b> <select id="ct"><option value="event">⭐ сцена</option><option value="find">🍀 находка</option><option value="trial">🎲 испытание</option><option value="memory">📖 память</option><option value="exit">🚪 выход</option><option value="path">⚪ пусто</option></select>
       ${c.t==='exit'?`<select id="cd">${destHtml(c.to)}</select>`:''}
       <button type="button" id="up" style="display:inline-block;width:auto">↑</button><button type="button" id="dn" style="display:inline-block;width:auto">↓</button><button type="button" id="del" style="display:inline-block;width:auto">🗑 Удалить</button>`;}
   $('info').innerHTML=h;
@@ -111,6 +117,11 @@ document.querySelectorAll('[name=tool]').forEach(r=>r.onchange=()=>tool=r.value)
 $('nm').oninput=e=>{L().name=e.target.value;store();};$('ic').oninput=e=>{L().icon=e.target.value;store();};
 $('pool').oninput=e=>{const v=e.target.value.split(',').map(s=>s.trim()).filter(Boolean);L().pool=v.length===1?v[0]:v;store();};
 $('imgp').onchange=e=>{const v=e.target.value.trim();if(v)L().image=v;else delete L().image;delete localURL[L().id];store();render();};
+$('add').onclick=()=>{let n=1;while(M.locations.some(l=>l.id==='new-'+n))n++;const id='new-'+n;M.locations.push({id,name:'Новое место',icon:'📍',pool:id,role:'stop',folder:'img/locations/'+id,near:[],cells:[]});cur=M.locations.length-1;sel=-1;store();render();};
+$('fillp').onclick=()=>{M.locations.forEach(l=>l.cells.forEach(c=>{if(c.t==='path')c.t='find';}));store();render();};
+$('lid').onchange=ev=>{const old=L().id,nw=ev.target.value.toLowerCase().replace(/[^a-z0-9-]/g,'');if(!nw||M.locations.some(l=>l.id===nw)){render();return;}
+  M.locations.forEach(l=>{l.cells.forEach(c=>{if(c.to===old)c.to=nw;});l.near=(l.near||[]).map(x=>x===old?nw:x);});
+  const l=L();if(l.pool===old)l.pool=nw;if(l.folder==='img/locations/'+old)l.folder='img/locations/'+nw;l.id=nw;store();render();};
 $('role').onchange=e=>{L().role=e.target.value;store();draw();};
 $('file').onchange=e=>{const f=e.target.files[0];if(f){localURL[L().id]=URL.createObjectURL(f);render();}};
 let drag=-1;
