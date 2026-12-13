@@ -68,7 +68,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 /* ===== ДАННЫЕ: data/map.json (карта) и data/events.json (события, статусы, концовки) ===== */
 const $=id=>document.getElementById(id);
 let MAP,EV,S,photoURL='';const KEY='life_solo_v2';
-const fj=u=>fetch(u).then(r=>r.json());
+const fj=u=>fetch(u,{cache:'no-cache'}).then(r=>{if(!r.ok)throw 0;return r.json();});
 const loadData=window.__MAP__?Promise.resolve([window.__MAP__,window.__EV__,[]]):Promise.all([fj('data/map.json'),fj('data/events.json'),Promise.all(['data/characters.json','data/characters-girl.json'].map(u=>fj(u).catch(()=>null)))]);
 let CH=null,lastDir=1;
 const CHS={};
