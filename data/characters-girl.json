@@ -1,0 +1,71 @@
+{
+ "canvas": [
+  1024,
+  1024
+ ],
+ "folder": "img/characters/girl",
+ "gender": "f",
+ "heightFrac": 0.17,
+ "gameSpeed": 2,
+ "layers": [
+  {
+   "name": "arm-far",
+   "pivot": [
+    0.532,
+    0.386
+   ]
+  },
+  {
+   "name": "scarf-tail",
+   "pivot": [
+    0.558,
+    0.39
+   ],
+   "parent": "arm-far"
+  },
+  {
+   "name": "leg-far",
+   "pivot": [
+    0.514,
+    0.647
+   ]
+  },
+  {
+   "name": "leg-near",
+   "pivot": [
+    0.473,
+    0.655
+   ]
+  },
+  {
+   "name": "body",
+   "pivot": [
+    0.5,
+    0.9
+   ]
+  },
+  {
+   "name": "head",
+   "pivot": [
+    0.505,
+    0.285
+   ]
+  },
+  {
+   "name": "arm-near",
+   "pivot": [
+    0.449,
+    0.422
+   ]
+  }
+ ],
+ "params": {
+  "arm": 10,
+  "leg": 14,
+  "bob": 4,
+  "tilt": 1,
+  "scarf": 0,
+  "speed": 1.1,
+  "breath": 2.5
+ }
+}
