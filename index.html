@@ -72,7 +72,7 @@ const fj=u=>fetch(u).then(r=>r.json());
 const loadData=window.__MAP__?Promise.resolve([window.__MAP__,window.__EV__,[]]):Promise.all([fj('data/map.json'),fj('data/events.json'),Promise.all(['data/characters.json','data/characters-girl.json'].map(u=>fj(u).catch(()=>null)))]);
 let CH=null,lastDir=1;
 const CHS={};
-function initChar(c){if(!c||!c.layers)return;c.imgs={};c.ok=false;c.layers.forEach(l=>{const im=new Image();im.onload=()=>{c.imgs[l.name]=im;if(Object.keys(c.imgs).length===c.layers.length)c.ok=true;};im.src=`${c.folder}/${l.name}.webp`;});CHS[c.gender||'m']=c;}
+function initChar(c){if(!c||!c.layers)return;c.imgs={};c.ok=false;c.layers.forEach(l=>{const im=new Image();im.onload=()=>{c.imgs[l.name]=im;if(Object.keys(c.imgs).length===c.layers.length)c.ok=true;};im.onerror=()=>console.warn('Нет файла '+im.src);im.src=`${c.folder}/${l.name}.webp`;});CHS[c.gender||'m']=c;}
 const dollReady=()=>CHS[S.g]&&CHS[S.g].ok;
 let walking=false,wph=0,wamp=0,lastT=0;
 function drawDoll(px,py,moving,time,dir){
@@ -277,6 +277,9 @@ function startGame(){
   $('creator').hidden=true;$('game').hidden=false;
   cv=$('c');ctx=cv.getContext('2d');resize();addEventListener('resize',resize);loadImgs();
   hud();log(`Утро. ${age()} лет. Бросайте кубик!`);$('roll').disabled=false;$('roll').onclick=doRoll;requestAnimationFrame(draw);
+  setTimeout(()=>{const c=CHS[S.g];
+    if(!c)log(`⚠ Не найден data/${S.g==='f'?'characters-girl':'characters'}.json`);
+    else if(!c.ok)log('⚠ Нет файлов в '+c.folder+': '+c.layers.filter(l=>!c.imgs[l.name]).map(l=>l.name+'.webp').join(', '));},2500);
 }
 /* ===== ЗАПУСК ===== */
 loadData.then(([m,e,c])=>{MAP=m;EV=e;(c||[]).forEach(initChar);let sel=GENDERS[0];
