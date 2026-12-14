@@ -219,10 +219,11 @@ async function resolveCell(){
   if(c.t==='exit'){await travel(c.to||'random');return;}
   if(last){if(l.role==='finish'){await endDay();return;}await travel('random');}
 }
+async function settle(){const t0=Date.now();await sleep(40);while((lastPos!==S.pos||tw)&&Date.now()-t0<6000)await sleep(16);}
 async function doRoll(){
   $('roll').disabled=true;
   const d=1+Math.floor(rnd()*6),l=LOC();log(`🎲 Выпало ${d}`);
-  walking=true;for(let s=0;s<d&&S.pos<l.cells.length-1;s++){S.pos++;await sleep(moveMs());}walking=false;
+  walking=true;let stp=0;while(stp<d&&S.pos<l.cells.length-1){S.pos++;await settle();if(l.cells[S.pos].t!=='via')stp++;}walking=false;
   save();await resolveCell();
   hud();$('roll').disabled=false;
 }
@@ -230,14 +231,15 @@ async function doRoll(){
 /* ===== ВИД: статичная картинка места, камера приближена к фишке ===== */
 const IM={};let cv,ctx,cw=1,ch=1,dpr=1,camX=0,camY=0,pX=0,pY=0,lastLoc='',tw=null,lastPos=-1;
 const moveMs=()=>(MAP.config&&MAP.config.moveMs)||520;
+const speedPx=()=>(MAP.config&&MAP.config.moveSpeed)||170;
 function loadImgs(){MAP.locations.forEach(l=>{const o=IM[l.id]={ok:false,w:3000,h:1000,im:new Image()};o.im.onload=()=>{o.ok=true;o.w=o.im.naturalWidth;o.h=o.im.naturalHeight;};o.im.src=imgPath(l);});}
 function resize(){dpr=Math.min(devicePixelRatio||1,2);cw=cv.clientWidth||1;ch=cv.clientHeight||1;cv.width=cw*dpr;cv.height=ch*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);}
 function draw(time){
   const l=LOC(),o=IM[l.id],k=Math.max(cw*1.8/o.w,ch*.8/o.h),W=o.w*k,H=o.h*k,c=l.cells[S.pos];
   if(lastLoc!==l.id){pX=c.x;pY=c.y;tw=null;lastPos=S.pos;}
-  if(lastPos!==S.pos){lastPos=S.pos;tw={x0:pX,y0:pY,x1:c.x,y1:c.y,t0:time};}
+  if(lastPos!==S.pos){lastPos=S.pos;tw={x0:pX,y0:pY,x1:c.x,y1:c.y,t0:time,d:Math.max(120,Math.hypot((c.x-pX)*W,(c.y-pY)*H)/speedPx()*1000)};}
   let mvg=false;
-  if(tw){const k=Math.min(1,(time-tw.t0)/moveMs());pX=tw.x0+(tw.x1-tw.x0)*k;pY=tw.y0+(tw.y1-tw.y0)*k;mvg=k<1;if(k>=1)tw=null;}
+  if(tw){const k=Math.min(1,(time-tw.t0)/tw.d);pX=tw.x0+(tw.x1-tw.x0)*k;pY=tw.y0+(tw.y1-tw.y0)*k;mvg=k<1;if(k>=1)tw=null;}
   const tx=W>cw?clamp(cw/2-pX*W,cw-W,0):(cw-W)/2,ty=H>ch?clamp(ch*.5-pY*H,ch-H,0):(ch-H)/2;
   if(lastLoc!==l.id){camX=tx;camY=ty;lastLoc=l.id;}else{camX+=(tx-camX)*.15;camY+=(ty-camY)*.15;}
   ctx.fillStyle='#cfd8dc';ctx.fillRect(0,0,cw,ch);
@@ -251,7 +253,8 @@ function draw(time){
   l.cells.forEach((q,i)=>{const x=camX+q.x*W,y=camY+q.y*H;
     if(x<-30||x>cw+30||y<-30||y>ch+30)return;
     ctx.globalAlpha=i<S.pos?.5:1;
-    if(q.t==='path'){ctx.fillStyle='rgba(255,255,255,.9)';ctx.beginPath();ctx.arc(x,y,5,0,7);ctx.fill();}
+    if(q.t==='via'){ctx.fillStyle='rgba(255,255,255,.55)';ctx.beginPath();ctx.arc(x,y,3,0,7);ctx.fill();}
+    else if(q.t==='path'){ctx.fillStyle='rgba(255,255,255,.9)';ctx.beginPath();ctx.arc(x,y,5,0,7);ctx.fill();}
     else{ctx.fillStyle=(CELL[q.t]||CELL.event)[0];ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,14,0,7);ctx.fill();ctx.stroke();
       ctx.font='15px system-ui,"Apple Color Emoji","Segoe UI Emoji"';ctx.fillStyle='#fff';ctx.fillText((CELL[q.t]||CELL.event)[1],x,y+1);
       if(q.t==='exit'){const d=q.to==='random'?'❓':(LOC(q.to)||{}).icon||'';ctx.font='16px system-ui,"Apple Color Emoji"';ctx.fillText(d,x,y-26);}}

@@ -32,6 +32,7 @@ input[type=text],select{padding:6px 8px;background:var(--panel);border:1px solid
 #stage.noimg #no{display:grid}
 svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .pt{position:absolute;width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:50%;border:3px solid #fff;display:grid;place-items:center;font:700 11px system-ui;color:#fff;box-shadow:0 1px 4px rgba(0,0,0,.5);cursor:grab}
+.pt.via{width:14px;height:14px;margin:-7px 0 0 -7px;border-width:2px}
 .pt.sel{outline:3px solid var(--acc);outline-offset:2px}
 #info{margin-top:10px;padding:10px;background:var(--panel);border:1px solid var(--line);border-radius:8px}
 .warn{color:#b3413a}
@@ -66,11 +67,13 @@ svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
     <label><input type="radio" name="tool" value="find"> 🍀 находка</label>
     <label><input type="radio" name="tool" value="trial"> 🎲 испытание</label>
     <label><input type="radio" name="tool" value="memory"> 📖 память</label>
+    <label><input type="radio" name="tool" value="via"> · точка пути</label>
     <label><input type="radio" name="tool" value="path"> ⚪ пусто</label>
     <label><input type="radio" name="tool" value="exit"> 🚪 выход →</label>
     <select id="dest"></select>
     <span class="hint">Клик по картинке добавляет клетку после выбранной. Esc — снять выбор.</span>
   </div>
+  <div class="row"><b>Точки пути:</b><label>шаг, % ширины <input type="number" id="gap" value="3" min="1" max="15" style="width:60px"></label><button id="dens" type="button">Добавить точки между клетками (это место)</button><button id="densall" type="button">Для всех мест</button><button id="undens" type="button">Убрать точки (это место)</button></div>
   <div id="stage"><img id="im" alt=""><svg viewBox="0 0 1 1" preserveAspectRatio="none"><polyline id="pl" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="6 5" vector-effect="non-scaling-stroke"/></svg><div id="pts"></div><div id="no">Нет картинки по пути <span id="path"></span><br>Положите файл туда или выберите его кнопкой выше</div></div>
   <div id="info"></div>
 </main>
@@ -81,7 +84,7 @@ const DEFAULT={"config": {"days": 8, "startAge": 3, "locationsPerDay": [3, 5], "
 let M,cur=0,sel=-1,tool='event',localURL={};
 try{M=JSON.parse(localStorage.getItem('life_map_v1'));}catch(e){}
 if(!M||!M.locations)M=JSON.parse(JSON.stringify(DEFAULT));
-const L=()=>M.locations[cur],COL={path:'#8fa3b3',event:'#e0a93a',find:'#6fb36f',trial:'#7c5cbf',memory:'#3b82a0',exit:'#d0577a'},IC={path:'',event:'⭐',find:'🍀',trial:'🎲',memory:'📖',exit:'🚪'};
+const L=()=>M.locations[cur],COL={path:'#8fa3b3',event:'#e0a93a',find:'#6fb36f',trial:'#7c5cbf',memory:'#3b82a0',exit:'#d0577a',via:'#b0bec5'},IC={path:'',event:'⭐',find:'🍀',trial:'🎲',memory:'📖',exit:'🚪',via:''};
 const store=()=>{try{localStorage.setItem('life_map_v1',JSON.stringify(M));}catch(e){}};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function destHtml(v){return '<option value="random">случайно (по возрасту)</option>'+M.locations.filter(l=>l.id!==L().id).map(l=>`<option value="${l.id}"${l.id===v?' selected':''}>${esc(l.name)}</option>`).join('');}
@@ -96,12 +99,12 @@ function render(){
 }
 function draw(){
   const l=L();$('pl').setAttribute('points',l.cells.map(c=>c.x+','+c.y).join(' '));
-  $('pts').innerHTML=l.cells.map((c,i)=>`<div class="pt${i===sel?' sel':''}" data-i="${i}" style="left:${c.x*100}%;top:${c.y*100}%;background:${COL[c.t]}">${IC[c.t]||i+1}</div>`).join('');
+  $('pts').innerHTML=l.cells.map((c,i)=>`<div class="pt${i===sel?' sel':''}${c.t==='via'?' via':''}" data-i="${i}" style="left:${c.x*100}%;top:${c.y*100}%;background:${COL[c.t]}">${c.t==='via'?'':(IC[c.t]||i+1)}</div>`).join('');
   const cnt=t=>l.cells.filter(c=>c.t===t).length,w=[];
   if(!cnt('event'))w.push('нет клеток-сцен');if(cnt('path'))w.push('пустых клеток: '+cnt('path'));if(l.role!=='finish'&&!cnt('exit'))w.push('нет выходов в другие места');
-  let h=`Клеток: <b>${l.cells.length}</b> · ⭐ ${cnt('event')} · 🍀 ${cnt('find')} · 🎲 ${cnt('trial')} · 📖 ${cnt('memory')} · 🚪 ${cnt('exit')}${w.length?` · <span class="warn">${w.join(', ')}</span>`:''}`;
+  let h=`Шагов: <b>${l.cells.filter(c=>c.t!=='via').length}</b> (точек пути: ${cnt('via')}) · ⭐ ${cnt('event')} · 🍀 ${cnt('find')} · 🎲 ${cnt('trial')} · 📖 ${cnt('memory')} · 🚪 ${cnt('exit')}${w.length?` · <span class="warn">${w.join(', ')}</span>`:''}`;
   if(sel>=0&&l.cells[sel]){const c=l.cells[sel];
-    h+=`<hr><b>Клетка №${sel+1}</b> <select id="ct"><option value="event">⭐ сцена</option><option value="find">🍀 находка</option><option value="trial">🎲 испытание</option><option value="memory">📖 память</option><option value="exit">🚪 выход</option><option value="path">⚪ пусто</option></select>
+    h+=`<hr><b>Клетка №${sel+1}</b> <select id="ct"><option value="event">⭐ сцена</option><option value="find">🍀 находка</option><option value="trial">🎲 испытание</option><option value="memory">📖 память</option><option value="exit">🚪 выход</option><option value="via">· точка пути</option><option value="path">⚪ пусто</option></select>
       ${c.t==='exit'?`<select id="cd">${destHtml(c.to)}</select>`:''}
       <button type="button" id="up" style="display:inline-block;width:auto">↑</button><button type="button" id="dn" style="display:inline-block;width:auto">↓</button><button type="button" id="del" style="display:inline-block;width:auto">🗑 Удалить</button>`;}
   $('info').innerHTML=h;
@@ -122,6 +125,13 @@ $('fillp').onclick=()=>{M.locations.forEach(l=>l.cells.forEach(c=>{if(c.t==='pat
 $('lid').onchange=ev=>{const old=L().id,nw=ev.target.value.toLowerCase().replace(/[^a-z0-9-]/g,'');if(!nw||M.locations.some(l=>l.id===nw)){render();return;}
   M.locations.forEach(l=>{l.cells.forEach(c=>{if(c.to===old)c.to=nw;});l.near=(l.near||[]).map(x=>x===old?nw:x);});
   const l=L();if(l.pool===old)l.pool=nw;if(l.folder==='img/locations/'+old)l.folder='img/locations/'+nw;l.id=nw;store();render();};
+function densify(l,gap,ar){const real=l.cells.filter(c=>c.t!=='via'),out=[];
+  real.forEach((c,i)=>{out.push(c);const n=real[i+1];if(!n)return;const d=Math.hypot(n.x-c.x,(n.y-c.y)*ar),k=Math.floor(d/gap);
+    for(let j=1;j<=k;j++){const t=j/(k+1);out.push({x:+(c.x+(n.x-c.x)*t).toFixed(4),y:+(c.y+(n.y-c.y)*t).toFixed(4),t:'via'});}});l.cells=out;}
+const aspect=()=>{const im=$('im');return im.naturalWidth?im.naturalHeight/im.naturalWidth:1/3;};
+$('dens').onclick=()=>{densify(L(),$('gap').value/100,aspect());sel=-1;store();render();};
+$('densall').onclick=()=>{M.locations.forEach(l=>densify(l,$('gap').value/100,l===L()?aspect():1/3));sel=-1;store();render();};
+$('undens').onclick=()=>{L().cells=L().cells.filter(c=>c.t!=='via');sel=-1;store();render();};
 $('role').onchange=e=>{L().role=e.target.value;store();draw();};
 $('file').onchange=e=>{const f=e.target.files[0];if(f){localURL[L().id]=URL.createObjectURL(f);render();}};
 let drag=-1;
