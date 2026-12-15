@@ -162,6 +162,7 @@
    "pool": "park",
    "role": "stop",
    "folder": "img/locations/park",
+   "fx": { "snow": 1.5 },
    "near": [
     "school",
     "wasteland",
@@ -305,6 +306,7 @@
    "pool": "school",
    "role": "stop",
    "folder": "img/locations/school",
+   "fx": { "snow": 0.8 },
    "near": [
     "park",
     "clinic"
@@ -437,6 +439,7 @@
    "pool": "clinic",
    "role": "stop",
    "folder": "img/locations/clinic",
+   "fx": { "snow": 0.4 },
    "near": [
     "school",
     "mall"
@@ -573,6 +576,7 @@
    "pool": "mall",
    "role": "stop",
    "folder": "img/locations/mall",
+   "fx": { "snow": 2 },
    "near": [
     "park",
     "grandma"
@@ -698,6 +702,7 @@
    "pool": "wasteland",
    "role": "stop",
    "folder": "img/locations/wasteland",
+   "fx": { "snow": 2.5 },
    "near": [
     "park",
     "grandma"
@@ -850,6 +855,7 @@
    "pool": "grandma",
    "role": "stop",
    "folder": "img/locations/grandma",
+   "fx": { "snow": 0.7 },
    "near": [
     "mall",
     "wasteland"
@@ -995,6 +1001,7 @@
    ],
    "role": "finish",
    "folder": "img/locations/yard-finish",
+   "fx": { "snow": 1.2 },
    "near": [],
    "cells": [
     {
