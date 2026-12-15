@@ -32,6 +32,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #av{flex:0 0 52px;width:52px;height:52px;border-radius:50%;background:var(--panel);border:2px solid var(--acc);display:grid;place-items:center;font-size:28px;overflow:hidden}
 #av img{width:100%;height:100%;object-fit:cover}
 #me{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:13px}
+#fxb{position:absolute;top:8px;right:8px;width:44px;height:44px;border-radius:50%;background:var(--panel);border:1px solid var(--line);font-size:18px;z-index:3}
+.chk{display:flex;gap:8px;align-items:center;margin:0 0 12px;cursor:pointer}.chk input{width:20px;height:20px}
 #bottom{position:absolute;left:0;right:0;bottom:0;padding:8px 12px 12px;display:flex;flex-direction:column;gap:8px}
 #log{font-size:12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 10px;min-height:2.6em;opacity:.93}
 #roll{min-height:54px;background:var(--acc);color:#fff;border:0;border-radius:999px;font-weight:700;font-size:18px}
@@ -55,12 +57,14 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
   <span class="lb">Имя</span><input id="name" value="Саша" maxlength="14" aria-label="Имя">
   <span class="lb">Пол</span><div class="opt" id="gen"></div>
   <span class="lb">Своё фото (по желанию, остаётся на вашем устройстве)</span><input id="photo" type="file" accept="image/*">
+  <label class="chk"><input type="checkbox" id="fxoff"> Отключить эффекты (снег, птицы, пар)</label>
   <button class="go" id="start" type="button" disabled>Загрузка…</button>
   <button class="go alt" id="cont" type="button" hidden>Продолжить сохранённую игру</button>
 </section>
 <section id="game" hidden>
   <canvas id="c"></canvas>
   <div id="top"><div id="av"></div><div id="me"></div></div>
+  <button id="fxb" type="button" aria-label="Эффекты: снег, птицы, пар" title="Эффекты вкл/выкл">✨</button>
   <div id="bottom"><div id="log"></div><button id="roll" type="button" disabled>🎲 Бросить кубик</button></div>
   <div class="ov" id="modal" hidden><div class="card" id="card"></div></div>
 </section>
@@ -247,6 +251,7 @@ function draw(time){
   else{const i=MAP.locations.indexOf(l),g=ctx.createLinearGradient(0,camY,0,camY+H);g.addColorStop(0,`hsl(${i*47} 40% 88%)`);g.addColorStop(1,`hsl(${i*47} 35% 70%)`);
     ctx.fillStyle=g;ctx.fillRect(camX,camY,W,H);ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='rgba(0,0,0,.35)';
     ctx.font='bold 40px system-ui';ctx.fillText(l.name,camX+W/2,camY+H*.25);ctx.font='80px system-ui,"Apple Color Emoji"';ctx.fillText(l.icon,camX+W/2,camY+H*.12);}
+  try{fxBack(time,l,W,H);}catch(e){FX.on=false;console.warn('Эффекты отключены:',e);}
   ctx.setLineDash([7,7]);ctx.strokeStyle='rgba(255,255,255,.8)';ctx.lineWidth=3;ctx.beginPath();
   l.cells.forEach((q,i)=>{const x=camX+q.x*W,y=camY+q.y*H;i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.stroke();ctx.setLineDash([]);
   ctx.textAlign='center';ctx.textBaseline='middle';
@@ -273,13 +278,62 @@ function draw(time){
   if(S.g==='f'){ctx.beginPath();ctx.arc(x-14,y-12,4,0,7);ctx.arc(x+14,y-12,4,0,7);ctx.fill();}
   ctx.fillStyle='#2a3340';ctx.beginPath();ctx.arc(x-4,y-14,1.6,0,7);ctx.arc(x+4,y-14,1.6,0,7);ctx.fill();
   }
+  try{fxFront();}catch(e){FX.on=false;}
   if(fadeA>0){ctx.fillStyle=`rgba(0,0,0,${fadeA})`;ctx.fillRect(0,0,cw,ch);}
   requestAnimationFrame(draw);
 }
+/* ===== ЭФФЕКТЫ: снег в три слоя с ветром, птицы, пар изо рта, следы ===== */
+const WINTER=true;
+const FX={on:true,snow:null,birds:[],puffs:[],steps:[],t:0,cam:0,wind:6,gustT:7,gustAmp:0,gustLeft:0,gustDur:3,nextBird:6,nextPuff:1.5,last:null,side:1,px:0,py:0,dir:1,moving:false};
+const mkDot=rgb=>{const c=document.createElement('canvas');c.width=c.height=32;const q=c.getContext('2d'),r=q.createRadialGradient(16,16,0,16,16,16);
+  r.addColorStop(0,`rgba(${rgb},1)`);r.addColorStop(.45,`rgba(${rgb},.55)`);r.addColorStop(1,`rgba(${rgb},0)`);q.fillStyle=r;q.fillRect(0,0,32,32);return c;};
+const DOT=mkDot('255,255,255'),PUFF=mkDot('238,246,255');
+const SNOW=[{n:70,sz:[3,6],sp:[18,32],a:.5,par:.08,front:false},{n:45,sz:[5,9],sp:[38,60],a:.6,par:.22,front:false},{n:18,sz:[10,18],sp:[75,115],a:.5,par:.55,front:true}];
+const figH=()=>dollReady()?ch*CHS[S.g].heightFrac:70;
+const snowK=()=>{const l=LOC();return l&&l.fx&&l.fx.snow!=null?l.fx.snow:1;};
+function initSnow(){const sc=clamp(cw*ch/(390*800),.6,2);
+  FX.snow=SNOW.map(c=>({c,p:Array.from({length:Math.round(c.n*sc)},()=>({x:Math.random()*cw,y:Math.random()*ch,sz:c.sz[0]+Math.random()*(c.sz[1]-c.sz[0]),sp:c.sp[0]+Math.random()*(c.sp[1]-c.sp[0]),ph:Math.random()*6.28,f:.6+Math.random()*1.2,sw:6+Math.random()*14}))}));}
+function drawSnow(front){const k=snowK();if(k<=0)return;
+  FX.snow.forEach(L=>{if(L.c.front!==front)return;ctx.globalAlpha=Math.min(1,L.c.a*(k>1?Math.min(k,1.6):1));
+    const n=Math.floor(L.p.length*Math.min(k,1));for(let i=0;i<n;i++){const p=L.p[i];ctx.drawImage(DOT,p.x-p.sz/2,p.y-p.sz/2,p.sz,p.sz);}});ctx.globalAlpha=1;}
+function fxStep(time){
+  const dt=Math.min(.05,Math.max(0,(time-FX.t)/1000));FX.t=time;const dc=clamp(camX-FX.cam,-60,60);FX.cam=camX;
+  if(!FX.on)return;
+  if(!FX.snow)initSnow();
+  FX.gustT-=dt;if(FX.gustT<=0){FX.gustT=10+Math.random()*12;FX.gustAmp=(Math.random()<.5?-1:1)*(35+Math.random()*45);FX.gustDur=FX.gustLeft=2.5+Math.random()*1.5;}
+  if(FX.gustLeft>0)FX.gustLeft-=dt;
+  FX.wind=6+(FX.gustLeft>0?FX.gustAmp*Math.sin(Math.PI*FX.gustLeft/FX.gustDur):0);
+  FX.snow.forEach(L=>L.p.forEach(p=>{p.y+=p.sp*dt;p.x+=(Math.sin(time/1000*p.f+p.ph)*p.sw+FX.wind*(.4+L.c.par*1.5))*dt-dc*L.c.par;
+    if(p.y>ch+20){p.y=-20;p.x=Math.random()*cw;}if(p.x<-20)p.x+=cw+40;else if(p.x>cw+20)p.x-=cw+40;}));
+  FX.nextBird-=dt;if(FX.nextBird<=0){FX.nextBird=22+Math.random()*20;const n=3+Math.floor(Math.random()*3),d=Math.random()<.5?1:-1,y0=ch*(.1+Math.random()*.18),sp=55+Math.random()*30;
+    for(let i=0;i<n;i++)FX.birds.push({x:(d>0?-40:cw+40)-d*i*(26+Math.random()*14),y:y0+(Math.random()-.5)*36+i*5,v:d*sp*(.9+Math.random()*.2),s:6+Math.random()*3,f:9+Math.random()*4,ph:Math.random()*6.28});}
+  FX.birds.forEach(b=>{b.x+=b.v*dt-dc*.12;});FX.birds=FX.birds.filter(b=>!((b.v>0&&b.x>cw+90)||(b.v<0&&b.x<-90)));
+  if(WINTER){FX.nextPuff-=dt;if(FX.nextPuff<=0){FX.nextPuff=(FX.moving?1.5:2.6)+Math.random()*.6;const h=figH();
+    FX.puffs.push({x:FX.px+FX.dir*h*.09,y:FX.py-h*.8,age:0,life:1.6,vx:FX.dir*(10+Math.random()*6),vy:-(5+Math.random()*5),r0:h*.02,r1:h*.09});}}
+  FX.puffs.forEach(q=>{q.age+=dt;q.x+=(q.vx+FX.wind*.4)*dt-dc;q.y+=q.vy*dt;});FX.puffs=FX.puffs.filter(q=>q.age<q.life);
+}
+function fxBack(time,l,W,H){
+  FX.px=camX+pX*W;FX.py=camY+pY*H+8;FX.dir=lastDir;FX.moving=walking;
+  fxStep(time);if(!FX.on)return;
+  if(FX.moving){const h=figH();if(!FX.last||FX.last.loc!==l.id)FX.last={x:pX,y:pY,loc:l.id};
+    else if(Math.hypot((pX-FX.last.x)*W,(pY-FX.last.y)*H)>h*.25){FX.steps.push({x:pX,y:pY,loc:l.id,t:time,side:FX.side});FX.side*=-1;FX.last={x:pX,y:pY,loc:l.id};if(FX.steps.length>60)FX.steps.shift();}}
+  const h=figH();FX.steps=FX.steps.filter(s=>time-s.t<7000);
+  FX.steps.forEach(s=>{if(s.loc!==l.id)return;const a=.38*(1-(time-s.t)/7000);ctx.fillStyle=`rgba(95,115,140,${a})`;ctx.beginPath();
+    ctx.ellipse(camX+s.x*W,camY+s.y*H+8-h*.01+s.side*h*.03,h*.055,h*.022,0,0,7);ctx.fill();});
+  ctx.strokeStyle='rgba(35,45,65,.75)';ctx.lineWidth=1.6;ctx.lineCap='round';
+  FX.birds.forEach(b=>{const w=b.s*1.6,f=Math.sin(time/1000*b.f+b.ph)*b.s*.9;ctx.beginPath();ctx.moveTo(b.x-w,b.y+f*.6);ctx.quadraticCurveTo(b.x-w*.5,b.y-f,b.x,b.y);ctx.quadraticCurveTo(b.x+w*.5,b.y-f,b.x+w,b.y+f*.6);ctx.stroke();});
+  drawSnow(false);
+}
+function fxFront(){
+  if(!FX.on||!FX.snow)return;
+  FX.puffs.forEach(q=>{const k=q.age/q.life,r=(q.r0+(q.r1-q.r0)*k)*2;ctx.globalAlpha=.45*(1-k)*Math.min(1,q.age/.15);ctx.drawImage(PUFF,q.x-r/2,q.y-r/2,r,r);});ctx.globalAlpha=1;
+  drawSnow(true);
+}
+function setFx(v){FX.on=v;try{localStorage.setItem('life_fx',v?'1':'0');}catch(e){}$('fxb').style.opacity=v?1:.45;}
 function startGame(){
   $('creator').hidden=true;$('game').hidden=false;
   cv=$('c');ctx=cv.getContext('2d');resize();addEventListener('resize',resize);loadImgs();
-  hud();log(`Утро. ${age()} лет. Бросайте кубик!`);$('roll').disabled=false;$('roll').onclick=doRoll;requestAnimationFrame(draw);
+  hud();log(`Утро. ${age()} лет. Бросайте кубик!`);$('roll').disabled=false;$('roll').onclick=doRoll;setFx(!$('fxoff').checked);$('fxb').onclick=()=>setFx(!FX.on);requestAnimationFrame(draw);
   setTimeout(()=>{const c=CHS[S.g];
     if(!c)log(`⚠ Не найден data/${S.g==='f'?'characters-girl':'characters'}.json`);
     else if(!c.ok)log('⚠ Нет файлов в '+c.folder+': '+c.layers.filter(l=>!c.imgs[l.name]).map(l=>l.name+'.webp').join(', '));},2500);
@@ -289,6 +343,7 @@ loadData.then(([m,e,c])=>{MAP=m;EV=e;(c||[]).forEach(initChar);let sel=GENDERS[0
   $('gen').innerHTML=GENDERS.map((g,i)=>`<button type="button" data-i="${i}" aria-pressed="${i===0}"><b>${g.ic} ${g.n}</b></button>`).join('');
   $('gen').onclick=ev=>{const b=ev.target.closest('button');if(!b)return;sel=GENDERS[+b.dataset.i];[...$('gen').children].forEach(x=>x.setAttribute('aria-pressed',x===b));};
   $('photo').onchange=ev=>{const f=ev.target.files[0];if(f)photoURL=URL.createObjectURL(f);};
+  try{const st=localStorage.getItem('life_fx');$('fxoff').checked=st==='0'||(st==null&&matchMedia('(prefers-reduced-motion: reduce)').matches);}catch(e){}
   const s=$('start');s.disabled=false;s.textContent='Начать';
   s.onclick=()=>{newGame(($('name').value||'Саша').trim()||'Саша',sel.id);startGame();};
   const sv=load();if(sv&&sv.loc){$('cont').hidden=false;$('cont').onclick=()=>{S=sv;startGame();};}
