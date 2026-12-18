@@ -1,0 +1,51 @@
+{
+ "_help": "Периоды жизни. startAge — возраст в начале игры, endAge — после него игра завершается. У каждого периода: ageFrom, ageTo — возраст, yearsPerLap — сколько лет проходит за один круг (день), characters — файлы персонажа для мальчика (m) и девочки (f). Если файла для периода нет, берётся персонаж предыдущего периода. openness — шанс случайных выходов, растёт с возрастом. reputation — границы шкалы репутации.",
+ "startAge": 6,
+ "endAge": 45,
+ "periods": [
+  {
+   "id": "p1",
+   "name": "Школа",
+   "ageFrom": 6,
+   "ageTo": 16,
+   "yearsPerLap": 1,
+   "characters": {
+    "m": "data/characters.json",
+    "f": "data/characters-girl.json"
+   }
+  },
+  {
+   "id": "p2",
+   "name": "Юность",
+   "ageFrom": 17,
+   "ageTo": 25,
+   "yearsPerLap": 1,
+   "characters": {
+    "m": "data/characters-m-2.json",
+    "f": "data/characters-f-2.json"
+   }
+  },
+  {
+   "id": "p3",
+   "name": "Взрослая жизнь",
+   "ageFrom": 26,
+   "ageTo": 45,
+   "yearsPerLap": 2,
+   "characters": {
+    "m": "data/characters-m-3.json",
+    "f": "data/characters-f-3.json"
+   }
+  }
+ ],
+ "openness": {
+  "ageFrom": 6,
+  "ageTo": 20,
+  "min": 0.15,
+  "max": 1
+ },
+ "reputation": {
+  "min": -5,
+  "max": 5,
+  "start": 0
+ }
+}
