@@ -24,6 +24,7 @@ input,select,textarea{width:100%;padding:6px 8px;background:var(--panel);border:
 .f{display:block;margin:0 0 10px;font-size:12px;color:var(--mut)}.f input,.f select,.f textarea{margin-top:3px;color:var(--ink);font-size:14px}
 fieldset{border:1px solid var(--line);border-radius:8px;margin:0 0 10px;padding:8px 10px}legend{font-weight:600;font-size:13px;padding:0 4px}
 details{margin:6px 0 12px}summary{cursor:pointer;font-weight:600}
+.pv{display:block;max-width:100%;max-height:160px;margin:6px 0 10px;border-radius:8px}
 .hint{color:var(--mut);font-size:12px}.neg{color:var(--bad)}
 #list{max-height:46vh;overflow-y:auto;margin:6px 0}
 @media (max-width:760px){#app{grid-template-columns:1fr}aside{border-right:0;border-bottom:1px solid var(--line)}}
@@ -59,7 +60,14 @@ const KIND={card:['⭐','Сцена (карточка на выбор)'],find:['
 const kindOf=c=>c.kind||'card';
 const FX=[['health','❤️ Здоровье'],['cash','💵 Деньги'],['luck','🍀 Удача'],['rep','🤝 Репутация']];
 const DIFF=[[0.1,'легко (около 85%)'],[0.2,'нормально (около 70%)'],[0.3,'трудно (около 55%)'],[0.4,'очень трудно (около 40%)'],[0.5,'почти лотерея (около 35%)']];
-const ALLOW={card:['t','x','kind','risk','fx','st','o','fail','stf','f'],find:['t','x','kind','fx','st'],trial:['t','x','kind','great','ok','bad'],memory:['t','x','kind','src']};
+const ALLOW={card:['t','x','kind','risk','fx','st','o','fail','stf','f','img','imgBad'],find:['t','x','kind','fx','st','img'],trial:['t','x','kind','great','ok','bad','img'],memory:['t','x','kind','src','img']};
+const TR={а:'a',б:'b',в:'v',г:'g',д:'d',е:'e',ё:'e',ж:'zh',з:'z',и:'i',й:'y',к:'k',л:'l',м:'m',н:'n',о:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ф:'f',х:'h',ц:'c',ч:'ch',ш:'sh',щ:'sch',ъ:'',ы:'y',ь:'',э:'e',ю:'yu',я:'ya',і:'i',ї:'yi',є:'ye',ґ:'g'};
+const slug=s=>String(s||'').toLowerCase().split('').map(ch=>TR[ch]!==undefined?TR[ch]:ch).join('').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)||'card';
+function suggest(c){const k=kindOf(c),s=slug(c.t);
+  if(k==='memory'){c.img=`img/memory/p${c.period||1}-${s}.webp`;}
+  else if(k==='find')c.img=`img/finds/${s}.webp`;
+  else if(k==='trial')c.img=`img/trials/${s}.webp`;
+  else{c.img=`img/events/${pool}/${s}-good.webp`;c.imgBad=`img/events/${pool}/${s}-bad.webp`;}}
 const COND=['minAge','maxAge','req','g','tag','period'];
 const ST=()=>Object.keys(E.statuses||{});
 const C=()=>(E.pools[pool]||[])[ci];
@@ -78,6 +86,7 @@ function formHtml(c){
   const k=kindOf(c);
   let h=`<h2 style="margin:0 0 8px">${KIND[k][0]} ${KIND[k][1]}</h2><label class="f">Тип карточки<select id="kind">${Object.entries(KIND).map(([v,[i,n]])=>`<option value="${v}"${v===k?' selected':''}>${i} ${n}</option>`).join('')}</select></label>`;
   h+=inp('Название','t')+area('Описание','x');
+  h+=inp(k==='card'?'Картинка при успехе (путь, необязательно)':'Картинка (путь, необязательно)','img')+(k==='card'?inp('Картинка при провале (путь)','imgBad'):'')+`<button id="sug" type="button">📎 Подставить стандартное имя файла</button>${val('img')?`<img class="pv" src="${esc(val('img'))}" alt="" onerror="this.style.display='none'">`:''}`;
   if(k==='card'){
     h+=riskSel(c)+fxs('✅ Последствия (успех, а без броска — просто результат)','fx')+stSel('Статус при успехе','st')+inp('Подпись при успехе (необязательно)','o');
     if(c.risk!=null)h+=fxs('❌ Последствия провала','fail')+stSel('Статус при провале','stf')+inp('Смешная подпись при провале','f');
@@ -109,6 +118,7 @@ $('form').onchange=e=>{const el=e.target,c=C();if(!c)return;
     Object.keys(c).forEach(key=>{if(!ALLOW[k].includes(key)&&!COND.includes(key))delete c[key];});store();refresh();showForm();}
   else if(el.dataset.p==='risk')showForm();};
 $('form').onclick=e=>{const id=e.target.id,a=E.pools[pool];
+  if(id==='sug'){suggest(C());store();showForm();}
   if(id==='dup'){a.splice(ci+1,0,JSON.parse(JSON.stringify(a[ci])));ci++;store();refresh();showForm();}
   if(id==='del'&&confirm('Удалить карточку?')){a.splice(ci,1);ci=-1;store();refresh();showForm();}};
 $('open').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{try{const o=JSON.parse(t);if(!o.pools)throw 0;E=o;store();init();}catch(err){alert('Файл не похож на events.json');}});};
