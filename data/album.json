@@ -1,0 +1,9 @@
+{
+ "albums": [
+  { "id": "p1", "period": 1, "title": "Мамына рука",
+    "image": "img/memory/p1-mothers-hand.webp", "pieces": 7,
+    "reward": { "luck": 1, "rep": 1 } },
+  { "id": "p2", "period": 2, "title": "Первый снег",
+    "image": "img/memory/p1-first-snow.webp", "pieces": 9 }
+ ]
+}
