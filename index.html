@@ -195,7 +195,7 @@ async function visitOne(t){
     applyFx(o.fx||{});if(o.st)addSt(o.st);
     await ask(esc(c.t),`${pic(key==='bad'?'img/ui/bad.webp':'img/ui/good.webp',key==='bad'?'🤦':'😎')}🎲 Выпало ${r}: ${{great:'отлично',ok:'нормально',bad:'плохо'}[key]}<br>${esc(o.t||'')}<br>${fxText(o.fx)}${o.st?' '+EV.statuses[o.st].ic+' '+EV.statuses[o.st].n:''}`,['Дальше']);}
   else{S.album=S.album||[];if(!S.album.includes(c.t))S.album.push(c.t);
-    await ask(`📖 ${esc(c.t)}`,`${picQ(imgFor(c))}${esc(c.x)}${c.src?`<br><small>${esc(c.src)}</small>`:''}`,['В альбом']);}
+    await ask(`📖 ${esc(c.t)}`,`${picQ(imgFor(c))}${esc(c.x)}${c.src?`<br><small>${esc(c.src)}</small>`:''}`,['Закрыть']);}
   if(S.health<=0)await gameOver('Здоровье закончилось.');
   hud();save();
 }
