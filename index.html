@@ -156,6 +156,12 @@ function ask(title,html,opts){return new Promise(res=>{const c=$('card');pending
   c.innerHTML=`<h3>${title}</h3><div class="t">${html}</div>`+opts.map((o,i)=>`<button type="button" data-i="${i}">${o}</button>`).join('');
   $('modal').hidden=false;c.onclick=e=>{const b=e.target.closest('button');if(b){pending=null;$('modal').hidden=true;res(+b.dataset.i);}};});}
 window.fb=(i,e)=>i.replaceWith(Object.assign(document.createElement('div'),{className:'emo',textContent:e}));
+const picQ=src=>src?`<div class="pic"><img src="${esc(src)}" alt="" onerror="this.parentNode.remove()"></div>`:'';
+window.fb2=(i,e)=>{if(i.dataset.f){const f=i.dataset.f;delete i.dataset.f;i.src=f;}else fb(i,e);};
+const picG=(src,gen,emo)=>`<div class="pic"><img src="${esc(src)}" data-f="${esc(gen)}" alt="" onerror="fb2(this,'${emo}')"></div>`;
+const imgFor=(c,v)=>{if(v==='bad'&&c.imgBad)return c.imgBad;if(v!=='bad'&&c.img)return c.img;if(!c.id)return null;const k=c.kind||'card';
+  if(k==='memory')return `img/memory/p${c.period||1}-${c.id}.webp`;if(k==='find')return `img/finds/${c.id}.webp`;if(k==='trial')return `img/trials/${c.id}.webp`;
+  return `img/events/${c._p}/${c.id}-${v==='bad'?'bad':'good'}.webp`;};
 const pic=(src,emo)=>`<div class="pic"><img src="${esc(src)}" alt="" onerror="fb(this,'${emo}')"></div>`;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let fadeA=0;async function fade(to){while(Math.abs(fadeA-to)>.03){await sleep(16);fadeA+=(to-fadeA)*.3;}fadeA=to;}
@@ -172,7 +178,7 @@ async function visit(){
   applyFx(fx);if(st)addSt(st);if(ok&&c.cure)S.st=S.st.filter(x=>x.id!==c.cure);
   const tag=c.tag||EV.poolTags[c._p];if(tag)S.tags[tag]=(S.tags[tag]||0)+1;
   const has=Object.keys(fx).length||st||c.cure;
-  const img=has?pic(ok?(c.img||'img/ui/good.webp'):(c.imgBad||'img/ui/bad.webp'),ok?'😎':'🤦'):'';
+  const sp=imgFor(c,ok?'good':'bad'),gen=ok?'img/ui/good.webp':'img/ui/bad.webp',img=has?(sp?picG(sp,gen,ok?'😎':'🤦'):pic(gen,ok?'😎':'🤦')):'';
   await ask(esc(c.t),`${img}${c.risk!=null?`🎲 Выпало ${roll} (нужно ${nd}+)<br>`:''}${ok?'✅':'❌'} ${esc((ok?c.o:c.f)||'')}<br>${fxText(fx)}${st?' '+EV.statuses[st].ic+' '+EV.statuses[st].n:''}`,['Дальше']);
   if(S.health<=0)await gameOver('Здоровье закончилось.');
   hud();save();
@@ -182,14 +188,14 @@ async function visitOne(t){
   if(!cs.length){log(`${l.icon} ${l.name}: тут тихо`);return;}
   const c=cs[0],tag=c.tag||EV.poolTags[c._p];if(tag)S.tags[tag]=(S.tags[tag]||0)+1;
   if(kind==='find'){applyFx(c.fx||{});if(c.st)addSt(c.st);
-    await ask(`🍀 ${esc(c.t)}`,`${c.img?pic(c.img,'🍀'):''}${esc(c.x)}<br>${fxText(c.fx)}${c.st?' '+EV.statuses[c.st].ic+' '+EV.statuses[c.st].n:''}`,['Ага']);}
+    await ask(`🍀 ${esc(c.t)}`,`${picQ(imgFor(c))}${esc(c.x)}<br>${fxText(c.fx)}${c.st?' '+EV.statuses[c.st].ic+' '+EV.statuses[c.st].n:''}`,['Ага']);}
   else if(kind==='trial'){
-    await ask(`🎲 ${esc(c.t)}`,(c.img?pic(c.img,'🎲'):'')+esc(c.x),['Бросить кубик']);
+    await ask(`🎲 ${esc(c.t)}`,picQ(imgFor(c))+esc(c.x),['Бросить кубик']);
     const r=1+Math.floor(rnd()*6),sc=r+Math.round((luck()-5)/3),key=sc>=5?'great':sc>=3?'ok':'bad',o=c[key]||{};
     applyFx(o.fx||{});if(o.st)addSt(o.st);
     await ask(esc(c.t),`${pic(key==='bad'?'img/ui/bad.webp':'img/ui/good.webp',key==='bad'?'🤦':'😎')}🎲 Выпало ${r}: ${{great:'отлично',ok:'нормально',bad:'плохо'}[key]}<br>${esc(o.t||'')}<br>${fxText(o.fx)}${o.st?' '+EV.statuses[o.st].ic+' '+EV.statuses[o.st].n:''}`,['Дальше']);}
   else{S.album=S.album||[];if(!S.album.includes(c.t))S.album.push(c.t);
-    await ask(`📖 ${esc(c.t)}`,`${c.img?pic(c.img,'📖'):''}${esc(c.x)}${c.src?`<br><small>${esc(c.src)}</small>`:''}`,['В альбом']);}
+    await ask(`📖 ${esc(c.t)}`,`${picQ(imgFor(c))}${esc(c.x)}${c.src?`<br><small>${esc(c.src)}</small>`:''}`,['В альбом']);}
   if(S.health<=0)await gameOver('Здоровье закончилось.');
   hud();save();
 }
