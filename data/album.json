@@ -1,9 +1,27 @@
 {
+ "_help": "Рваное фото, которое собирается из кусков во время игры: каждая клетка памяти 📖 даёт один кусок. image — файл фото (если без папки, ищется в img/memory/, имя без .webp), pieces — на сколько частей рвать, period — с какого периода куски начинают выпадать (куски продолжают выпадать и в следующих периодах, пока фото не собрано), title — подпись, reward — награда за собранное фото (health, cash, luck, rep). Можно описать несколько фото: игра отдаёт куски первому несобранному. Нет файла album.json — пазла нет.",
  "albums": [
-  { "id": "p1", "period": 1, "title": "Мамына рука",
-    "image": "img/memory/p1-mothers-hand.webp", "pieces": 7,
-    "reward": { "luck": 1, "rep": 1 } },
-  { "id": "p2", "period": 2, "title": "Первый снег",
-    "image": "img/memory/p1-first-snow.webp", "pieces": 9 }
+  {
+   "id": "p1-mothers-hand",
+   "period": 1,
+   "title": "Мамина рука",
+   "image": "p1-mothers-hand",
+   "pieces": 7,
+   "reward": {
+    "luck": 1,
+    "rep": 1
+   }
+  },
+  {
+   "id": "p1-first-snow",
+   "period": 1,
+   "title": "Первый снег",
+   "image": "img/memory/p1-first-snow.webp",
+   "pieces": 9,
+   "reward": {
+    "luck": 1,
+    "rep": 1
+   }
+  }
  ]
 }
