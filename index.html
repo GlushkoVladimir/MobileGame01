@@ -189,7 +189,10 @@ async function visit(){
 const ALB=[];
 const albumSrc=a=>a.image.includes('/')?a.image:`img/memory/${a.image}.webp`;
 function initAlbums(list){list.forEach(a=>{const o={...a,ok:false,im:new Image()};o.im.onload=()=>{o.ok=true;};o.im.src=albumSrc(a);ALB.push(o);});}
-function activeAlbum(){const pi=periodIdx()+1;return ALB.find(o=>o.ok&&(o.period||1)<=pi&&((S.puz[o.id]||{got:[]}).got.length<o.pieces));}
+function activeAlbum(c){const pi=periodIdx()+1,inc=o=>o.ok&&(o.period||1)<=pi&&((S.puz[o.id]||{got:[]}).got.length<o.pieces);
+  const own=ALB.find(o=>albumSrc(o)===imgFor(c));
+  if(own)return inc(own)?own:null;
+  return ALB.find(inc)||null;}
 function labelsFor(o){
   if(o.lab)return;const W=Math.min(768,o.im.naturalWidth),H=Math.max(64,Math.round(W*o.im.naturalHeight/o.im.naturalWidth));
   const cv=document.createElement('canvas');cv.width=W;cv.height=H;const c=cv.getContext('2d');c.drawImage(o.im,0,0,W,H);o.src=c.getImageData(0,0,W,H);o.W=W;o.H=H;
@@ -227,7 +230,7 @@ async function visitOne(t){
     applyFx(o.fx||{});if(o.st)addSt(o.st);
     await ask(esc(c.t),`${pic(key==='bad'?'img/ui/bad.webp':'img/ui/good.webp',key==='bad'?'🤦':'😎')}🎲 Выпало ${r}: ${{great:'отлично',ok:'нормально',bad:'плохо'}[key]}<br>${esc(o.t||'')}<br>${fxText(o.fx)}${o.st?' '+EV.statuses[o.st].ic+' '+EV.statuses[o.st].n:''}`,['Дальше']);}
   else{S.album=S.album||[];if(!S.album.includes(c.t))S.album.push(c.t);
-    const al=activeAlbum();let piece=-1,fin=false;S.puz=S.puz||{};
+    const al=activeAlbum(c);let piece=-1,fin=false;S.puz=S.puz||{};
     if(al){const st=S.puz[al.id]=S.puz[al.id]||{got:[]},miss=[...Array(al.pieces).keys()].filter(i=>!st.got.includes(i));piece=pick(miss);st.got.push(piece);fin=st.got.length>=al.pieces;if(fin&&al.reward)applyFx(al.reward);}
     const got=al?S.puz[al.id].got.length:0;
     const pr=ask(`📖 ${esc(c.t)}`,`${al&&albumSrc(al)===imgFor(c)?'':picQ(imgFor(c))}${al?`<div class="pz"><canvas id="puz"></canvas><small>🧩 ${esc(al.title||'Фото')}: ${got} из ${al.pieces}${fin?' — собрано целиком!'+(al.reward?' '+fxText(al.reward):''):''}</small></div>`:''}<div style="margin-top:6px">${esc(c.x)}${c.src?`<br><small>${esc(c.src)}</small>`:''}</div>`,['Закрыть']);
