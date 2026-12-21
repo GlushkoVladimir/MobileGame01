@@ -34,6 +34,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #me{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:13px}
 #fxb{position:absolute;top:8px;right:8px;width:44px;height:44px;border-radius:50%;background:var(--panel);border:1px solid var(--line);font-size:18px;z-index:3}
 .chk{display:flex;gap:8px;align-items:center;margin:0 0 12px;cursor:pointer}.chk input{width:20px;height:20px}
+.pz canvas{display:block;width:100%;border-radius:8px;margin:10px 0 4px;background:#d9cdb8}
 #bottom{position:absolute;left:0;right:0;bottom:0;padding:8px 12px 12px;display:flex;flex-direction:column;gap:8px}
 #log{font-size:12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 10px;min-height:2.6em;opacity:.93}
 #roll{min-height:54px;background:var(--acc);color:#fff;border:0;border-radius:999px;font-weight:700;font-size:18px}
@@ -77,7 +78,8 @@ const fj=u=>fetch(u,{cache:'no-cache'}).then(r=>{if(!r.ok)throw 0;return r.json(
 const DEFAULT_PER={startAge:6,endAge:45,periods:[{id:'p1',ageFrom:6,ageTo:16,yearsPerLap:1,characters:{m:'data/characters.json',f:'data/characters-girl.json'}},{id:'p2',ageFrom:17,ageTo:25,yearsPerLap:1,characters:{}},{id:'p3',ageFrom:26,ageTo:45,yearsPerLap:2,characters:{}}],reputation:{min:-5,max:5,start:0}};
 const loadData=(window.__MAP__?Promise.resolve([window.__MAP__,window.__EV__,window.__PER__||DEFAULT_PER]):Promise.all([fj('data/map.json'),fj('data/events.json'),fj('data/periods.json').catch(()=>DEFAULT_PER)])).then(async([m,e,p])=>{
   const cs=[];if(!window.__MAP__)for(const pr of p.periods)for(const g of Object.keys(pr.characters||{}))cs.push(fj(pr.characters[g]).then(d=>({pid:pr.id,g,d})).catch(()=>null));
-  return[m,e,p,(await Promise.all(cs)).filter(Boolean)];});
+  let al=window.__ALB__||{albums:[]};if(!window.__MAP__)al=await fj('data/album.json').catch(()=>({albums:[]}));
+  return[m,e,p,(await Promise.all(cs)).filter(Boolean),al];});
 let CH=null,lastDir=1;
 const CHS={};
 function initChar(c,pid,g){if(!c||!c.layers)return;c.imgs={};c.ok=false;c.layers.forEach(l=>{const im=new Image();im.onload=()=>{c.imgs[l.name]=im;if(Object.keys(c.imgs).length===c.layers.length)c.ok=true;};im.onerror=()=>console.warn('Нет файла '+im.src);im.src=`${c.folder}/${l.name}.webp`;});CHS[pid+':'+g]=c;}
@@ -126,7 +128,7 @@ function startDay(){
   S.total=lo+Math.floor(rnd()*(hi-lo+1));S.stopsPlanned=S.total-2;S.stopsDone=0;
   const st=MAP.locations.find(l=>l.role==='start');S.loc=st.id;S.pos=0;S.visited=[st.id];S.stack=[];S.entered=[];
 }
-function newGame(name,g){const s=cfg().start;S={name,g,day:1,age:PER.startAge,rep:PER.reputation.start,health:s.health,cash:s.cash,luck:s.luck,st:[],tags:{},flags:{}};startDay();}
+function newGame(name,g){const s=cfg().start;S={name,g,day:1,puz:{},age:PER.startAge,rep:PER.reputation.start,health:s.health,cash:s.cash,luck:s.luck,st:[],tags:{},flags:{}};startDay();}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
 function load(){try{const s=localStorage.getItem(KEY);return s?JSON.parse(s):null;}catch(e){return null;}}
 function cardsFor(l,kind='card',n=3){const out=[];[].concat(l.pool,'common').forEach(p=>(EV.pools[p]||[]).forEach(c=>{if((c.kind||'card')===kind)out.push({...c,_p:p});}));
@@ -183,6 +185,36 @@ async function visit(){
   if(S.health<=0)await gameOver('Здоровье закончилось.');
   hud();save();
 }
+/* ===== АЛЬБОМ: рваное фото собирается из кусков, которые дают клетки памяти ===== */
+const ALB=[];
+const albumSrc=a=>a.image.includes('/')?a.image:`img/memory/${a.image}.webp`;
+function initAlbums(list){list.forEach(a=>{const o={...a,ok:false,im:new Image()};o.im.onload=()=>{o.ok=true;};o.im.src=albumSrc(a);ALB.push(o);});}
+function activeAlbum(){const pi=periodIdx()+1;return ALB.find(o=>o.ok&&(o.period||1)<=pi&&((S.puz[o.id]||{got:[]}).got.length<o.pieces));}
+function labelsFor(o){
+  if(o.lab)return;const W=512,H=Math.max(64,Math.round(512*o.im.naturalHeight/o.im.naturalWidth));
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;const c=cv.getContext('2d');c.drawImage(o.im,0,0,W,H);o.src=c.getImageData(0,0,W,H);o.W=W;o.H=H;
+  let h=0;for(const ch of o.id)h=(h*31+ch.charCodeAt(0))>>>0;
+  const rn=()=>{h=(h+0x6D2B79F5)>>>0;let t=h;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296;};
+  const n=o.pieces,cols=Math.max(1,Math.round(Math.sqrt(n*W/H))),rows=Math.ceil(n/cols),seeds=[];
+  for(let i=0;i<n;i++){const r=Math.floor(i/cols),inRow=Math.min(cols,n-r*cols),ci=i-r*cols;seeds.push([(ci+.5+(rn()-.5)*.5)/inRow*W,(r+.5+(rn()-.5)*.5)/rows*H]);}
+  const G=24,gx=Math.ceil(W/G)+3,gy=Math.ceil(H/G)+3,ngx=Array.from({length:gx*gy},()=>rn()*2-1),ngy=Array.from({length:gx*gy},()=>rn()*2-1);
+  const nz=(ng,x,y)=>{const fx=x/G,fy=y/G,ix=Math.floor(fx),iy=Math.floor(fy),tx=fx-ix,ty=fy-iy;return(ng[iy*gx+ix]*(1-tx)+ng[iy*gx+ix+1]*tx)*(1-ty)+(ng[(iy+1)*gx+ix]*(1-tx)+ng[(iy+1)*gx+ix+1]*tx)*ty;};
+  const lab=new Uint8Array(W*H),A=W*.035;
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const px=x+nz(ngx,x,y)*A,py=y+nz(ngy,x,y)*A;let b=0,bd=1e9;
+    for(let k=0;k<n;k++){const d=(px-seeds[k][0])**2+(py-seeds[k][1])**2;if(d<bd){bd=d;b=k;}}lab[y*W+x]=b;}
+  o.lab=lab;
+}
+function drawPuzzle(a,fresh){
+  const o=ALB.find(x=>x.id===a.id),cv=document.getElementById('puz');if(!o||!o.ok||!cv)return;
+  labelsFor(o);const{W,H,lab,src}=o,got=S.puz[a.id].got,have=Array.from({length:o.pieces},(_,i)=>got.includes(i));
+  cv.width=W;cv.height=H;const c=cv.getContext('2d'),out=c.createImageData(W,H),sd=src.data,od=out.data;
+  for(let i=0,p=0;i<W*H;i++,p+=4){const L=lab[i],x=i%W,y=(i/W)|0;
+    const edge=x===0||y===0||x===W-1||y===H-1||lab[i+1]!==L||lab[i+W]!==L;
+    if(have[L]){od[p]=sd[p];od[p+1]=sd[p+1];od[p+2]=sd[p+2];od[p+3]=255;
+      if(edge){if(L===fresh){od[p]=255;od[p+1]=213;od[p+2]=79;}else{od[p]=250;od[p+1]=248;od[p+2]=240;}}}
+    else{od[p]=edge?150:217;od[p+1]=edge?138:205;od[p+2]=edge?120:184;od[p+3]=255;}}
+  c.putImageData(out,0,0);
+}
 async function visitOne(t){
   const l=LOC(),kind=KINDS[t],cs=cardsFor(l,kind,1);
   if(!cs.length){log(`${l.icon} ${l.name}: тут тихо`);return;}
@@ -195,7 +227,11 @@ async function visitOne(t){
     applyFx(o.fx||{});if(o.st)addSt(o.st);
     await ask(esc(c.t),`${pic(key==='bad'?'img/ui/bad.webp':'img/ui/good.webp',key==='bad'?'🤦':'😎')}🎲 Выпало ${r}: ${{great:'отлично',ok:'нормально',bad:'плохо'}[key]}<br>${esc(o.t||'')}<br>${fxText(o.fx)}${o.st?' '+EV.statuses[o.st].ic+' '+EV.statuses[o.st].n:''}`,['Дальше']);}
   else{S.album=S.album||[];if(!S.album.includes(c.t))S.album.push(c.t);
-    await ask(`📖 ${esc(c.t)}`,`${picQ(imgFor(c))}${esc(c.x)}${c.src?`<br><small>${esc(c.src)}</small>`:''}`,['Закрыть']);}
+    const al=activeAlbum();let piece=-1,fin=false;S.puz=S.puz||{};
+    if(al){const st=S.puz[al.id]=S.puz[al.id]||{got:[]},miss=[...Array(al.pieces).keys()].filter(i=>!st.got.includes(i));piece=pick(miss);st.got.push(piece);fin=st.got.length>=al.pieces;if(fin&&al.reward)applyFx(al.reward);}
+    const got=al?S.puz[al.id].got.length:0;
+    const pr=ask(`📖 ${esc(c.t)}`,`${picQ(imgFor(c))}${esc(c.x)}${c.src?`<br><small>${esc(c.src)}</small>`:''}${al?`<div class="pz"><canvas id="puz"></canvas><small>🧩 ${esc(al.title||'Фото')}: ${got} из ${al.pieces}${fin?' — собрано целиком!'+(al.reward?' '+fxText(al.reward):''):''}</small></div>`:''}`,['Закрыть']);
+    if(al)drawPuzzle(al,fin?-1:piece);await pr;}
   if(S.health<=0)await gameOver('Здоровье закончилось.');
   hud();save();
 }
@@ -356,7 +392,7 @@ function startGame(){
     else if(!c.ok)log('⚠ Нет файлов в '+c.folder+': '+c.layers.filter(l=>!c.imgs[l.name]).map(l=>l.name+'.webp').join(', '));},2500);
 }
 /* ===== ЗАПУСК ===== */
-loadData.then(([m,e,p,cs])=>{MAP=m;EV=e;PER=p;(cs||[]).forEach(x=>initChar(x.d,x.pid,x.g));let sel=GENDERS[0];
+loadData.then(([m,e,p,cs,al])=>{MAP=m;EV=e;PER=p;initAlbums((al&&al.albums)||[]);(cs||[]).forEach(x=>initChar(x.d,x.pid,x.g));let sel=GENDERS[0];
   $('gen').innerHTML=GENDERS.map((g,i)=>`<button type="button" data-i="${i}" aria-pressed="${i===0}"><b>${g.ic} ${g.n}</b></button>`).join('');
   $('gen').onclick=ev=>{const b=ev.target.closest('button');if(!b)return;sel=GENDERS[+b.dataset.i];[...$('gen').children].forEach(x=>x.setAttribute('aria-pressed',x===b));};
   $('photo').onchange=ev=>{const f=ev.target.files[0];if(f)photoURL=URL.createObjectURL(f);};
