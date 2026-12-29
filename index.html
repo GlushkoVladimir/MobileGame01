@@ -80,6 +80,7 @@ const $=id=>document.getElementById(id);
 let MAP,EV,S,photoURL='';const KEY='life_solo_v3';let PER=null;
 const SYMX={health:'❤️',cash:'💵',luck:'🍀',rep:'🤝'};
 /* ===== ЯЗЫК: тексты лежат в data/lang/<язык>.json, ключи привязаны к английскому id ===== */
+const UI_EN={"ui.title": "Childhood", "ui.intro": "One day is 16 cells from morning to evening. Roll the die, visit places and choose what to do.", "ui.name": "Name", "ui.gender": "Gender", "ui.girl": "Girl", "ui.boy": "Boy", "ui.photo": "Your own photo (optional, stays on your device)", "ui.fxoff": "Turn off effects (snow, birds, breath)", "ui.fxtitle": "Effects: snow, birds, breath", "ui.start": "Start", "ui.loading": "Loading…", "ui.continue": "Continue saved game", "ui.language": "Language", "ui.debug": "Debug: show missing translations", "ui.roll": "🎲 Roll the die", "ui.age.one": "{n} year old", "ui.age.few": "{n} years old", "ui.age.many": "{n} years old", "ui.age.other": "{n} years old", "ui.place": "place {a}/{b}", "ui.quiet": "{icon} {name}: quiet here", "ui.choose": "Choose what to do:", "ui.chance": "chance {p}%", "ui.diceNeed": "🎲 Rolled {r} (need {n}+)", "ui.next": "Next", "ui.got": "Got it", "ui.rollBtn": "Roll the die", "ui.close": "Close", "ui.sleep": "Sleep", "ui.great": "great", "ui.fine": "fine", "ui.bad": "bad", "ui.trialRolled": "🎲 Rolled {r}: {res}", "ui.puzzleLine": "🧩 {title}: {got} of {n}", "ui.puzzleDone": "— completed!", "ui.dead": "💀 Life is over", "ui.deadAge": "You were {age}.", "ui.whyHealth": "Health ran out.", "ui.whyIllness": "The illness didn't let go.", "ui.restart": "Start over", "ui.slept": "😴 Slept well: ❤️+1", "ui.endYear": "🌙 End of year {n}", "ui.quietNight": "A quiet night.", "ui.newYear": "Morning. {age}. A new year of life!", "ui.startMorning": "Morning. {age}. Roll the die!", "ui.endTitle": "🏁 The story is over", "ui.endText": "You were {age}. You'll be remembered as: <b>{n}</b>.", "ui.playAgain": "Play again", "ui.back": "↩ Came back", "ui.rolled": "🎲 Rolled {n}", "ui.defaultName": "Sasha"};
 let LANG={en:{},ru:{},uk:{}},cur='en',DBG=false;const MISSING=new Set();
 const LANGS=[['en','EN'],['ru','RU'],['uk','UK']];
 function T(key,fb,vars){
@@ -88,6 +89,7 @@ function T(key,fb,vars){
   if(s==null){
     s=E[key+g]!=null?E[key+g]:E[key];
     if(cur!=='en'&&(s!=null||(fb!=null&&fb!==''))){MISSING.add(cur+':'+key);if(s!=null&&DBG)tag=' ⟨'+cur+': translation needed⟩';}
+    if(s==null&&UI_EN[key]!=null)s=UI_EN[key];
     if(s==null)s=fb!=null?fb:key;}
   if(vars)s=String(s).replace(/\{(\w+)\}/g,(m,k)=>vars[k]!=null?vars[k]:m);
   return s+tag;}
@@ -442,6 +444,7 @@ loadData.then(([m,e,p,cs,al,lg])=>{MAP=m;EV=e;PER=p;LANG=Object.assign({en:{},ru
   setInterval(updDbg,700);
   try{const st=localStorage.getItem('life_fx');$('fxoff').checked=st==='0'||(st==null&&matchMedia('(prefers-reduced-motion: reduce)').matches);}catch(e){}
   const s=$('start');s.disabled=false;applyLang();
+  if(!Object.keys(LANG.en||{}).length)$('creator').insertAdjacentHTML('afterbegin','<p class="sub" style="color:#e5766e;font-weight:600">⚠ data/lang/en.json не найден / not found. Проверьте папку data/lang на сайте.</p>');
   s.onclick=()=>{const nm=($('name').value||T('ui.defaultName')).trim()||T('ui.defaultName');newGame(nm,sel.id);startGame();};
   const sv=load();if(sv&&sv.loc){$('cont').hidden=false;$('cont').onclick=()=>{S=sv;startGame();};}
 }).catch(()=>{$('creator').innerHTML='<h1>Нет данных</h1><p class="sub">Не найдены data/map.json и data/events.json. Откройте игру через сервер (GitHub Pages или python -m http.server): браузер не читает файлы с диска.</p>';});
